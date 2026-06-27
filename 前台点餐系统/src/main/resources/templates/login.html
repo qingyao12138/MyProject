@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>美食天地 | 智能点餐系统</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #ff6b6b;
+            --primary-light: #ff8e8e;
+            --primary-dark: #e55c5c;
+            --secondary: #4ecdc4;
+            --dark: #2b2d42;
+            --light: #f8f9fa;
+            --gray: #8d99ae;
+            --light-gray: #edf2f4;
+            --white: #ffffff;
+            --shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+            --transition: all 0.3s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #f9f7fe 0%, #f0edfc 100%);
+            color: var(--dark);
+            line-height: 1.6;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        /* 登录容器样式 */
+        .login-container {
+            background: var(--white);
+            border-radius: 20px;
+            box-shadow: var(--shadow);
+            width: 100%;
+            max-width: 420px;
+            overflow: hidden;
+            position: relative;
+            z-index: 1;
+        }
+
+        /* 登录头部样式 */
+        .login-header {
+            background: linear-gradient(90deg, var(--primary), var(--primary-light));
+            padding: 40px 30px;
+            text-align: center;
+            position: relative;
+            color: var(--white);
+        }
+
+        .login-header::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 100%;
+            background: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><path fill="rgba(255,255,255,0.1)" d="M0,0 C0,0 20,30 50,30 C80,30 100,0 100,0 L100,100 L0,100 Z"></path></svg>');
+            background-size: cover;
+            background-position: bottom;
+            z-index: -1;
+        }
+
+        .login-header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            position: relative;
+            z-index: 2;
+        }
+
+        .login-header p {
+            font-size: 16px;
+            opacity: 0.9;
+            position: relative;
+            z-index: 2;
+        }
+
+        .login-header i {
+            font-size: 60px;
+            margin-bottom: 20px;
+            position: relative;
+            z-index: 2;
+            color: rgba(255, 255, 255, 0.9);
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        /* 登录主体样式 */
+        .login-body {
+            padding: 40px 30px;
+        }
+
+        .input-group {
+            position: relative;
+            margin-bottom: 25px;
+        }
+
+        .input-group i {
+            position: absolute;
+            left: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--gray);
+            font-size: 18px;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 16px 20px 16px 55px;
+            border: 1px solid #e0e0e0;
+            border-radius: 12px;
+            background: var(--light);
+            font-size: 16px;
+            transition: var(--transition);
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.2);
+        }
+
+        .input-group input::placeholder {
+            color: #a0a0a0;
+        }
+
+        .password-toggle {
+            position: absolute;
+            right: 20px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: none;
+            border: none;
+            color: var(--gray);
+            cursor: pointer;
+            font-size: 18px;
+        }
+
+        #loginButton {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(90deg, var(--primary), var(--primary-light));
+            color: var(--white);
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: 600;
+            margin-top: 10px;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.4);
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        #loginButton::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+            transition: var(--transition);
+        }
+
+        #loginButton:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(255, 107, 107, 0.5);
+        }
+
+        #loginButton:hover::before {
+            left: 100%;
+        }
+
+        .forgot-password {
+            display: block;
+            text-align: center;
+            margin-top: 25px;
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 500;
+            transition: var(--transition);
+        }
+
+        .forgot-password:hover {
+            text-decoration: underline;
+            color: var(--primary-dark);
+        }
+
+        /* 装饰元素 */
+        .decorations {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .decoration {
+            position: absolute;
+            background: rgba(255, 107, 107, 0.1);
+            border-radius: 50%;
+        }
+
+        .dec-1 {
+            width: 120px;
+            height: 120px;
+            top: -30px;
+            right: -30px;
+        }
+
+        .dec-2 {
+            width: 80px;
+            height: 80px;
+            bottom: 20px;
+            left: -20px;
+        }
+
+        .dec-3 {
+            width: 50px;
+            height: 50px;
+            top: 50%;
+            left: 10%;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 480px) {
+            .login-container {
+                max-width: 100%;
+            }
+
+            .login-header {
+                padding: 30px 20px;
+            }
+
+            .login-body {
+                padding: 30px 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="decorations">
+    <div class="decoration dec-1"></div>
+    <div class="decoration dec-2"></div>
+    <div class="decoration dec-3"></div>
+</div>
+
+<div class="login-container">
+    <div class="login-header">
+        <i class="fas fa-utensils"></i>
+        <h1>美食天地</h1>
+        <p>智能点餐系统</p>
+    </div>
+
+    <div class="login-body">
+        <form id="loginForm" action="/login" method="post">
+            <div class="input-group">
+                <i class="fas fa-user"></i>
+                <input type="text" id="id" name="id" required placeholder="请输入您的账号">
+            </div>
+
+            <div class="input-group">
+                <i class="fas fa-lock"></i>
+                <input type="password" id="password" name="password" required placeholder="请输入您的密码">
+                <button type="button" id="togglePassword" class="password-toggle">
+                    <i class="fas fa-eye-slash"></i>
+                </button>
+            </div>
+
+            <button type="submit" id="loginButton">
+                <span>登录系统</span>
+            </button>
+        </form>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // 密码可见性切换
+        const passwordInput = document.getElementById('password');
+        const toggleButton = document.getElementById('togglePassword');
+
+        if (passwordInput && toggleButton) {
+            toggleButton.addEventListener('click', function() {
+                const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+                passwordInput.setAttribute('type', type);
+
+                const icon = this.querySelector('i');
+                if (icon) {
+                    icon.classList.toggle('fa-eye');
+                    icon.classList.toggle('fa-eye-slash');
+                }
+            });
+        }
+
+        // 表单提交处理
+        const loginForm = document.getElementById('loginForm');
+        const loginButton = document.getElementById('loginButton');
+
+        if (loginForm && loginButton) {
+            loginForm.addEventListener('submit', function(e) {
+                e.preventDefault();
+                // 显示加载状态
+                loginButton.disabled = true;
+                loginButton.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 登录中...';
+
+                const formData = new FormData(loginForm);
+                const id = formData.get('id');
+                const password = formData.get('password');
+
+                fetch('/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: `id=${encodeURIComponent(id)}&password=${encodeURIComponent(password)}`
+                })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            // 登录成功动画
+                            loginButton.innerHTML = '<i class="fas fa-check"></i> 登录成功';
+                            loginButton.style.background = 'linear-gradient(90deg, #06d6a0, #4ecdc4)';
+
+                            setTimeout(() => {
+                                window.location.href = '/main';
+                            }, 1000);
+                        } else {
+                            // 登录失败处理
+                            loginButton.innerHTML = '<span>登录失败</span>';
+                            loginButton.style.background = 'linear-gradient(90deg, #ff4757, #ff6b81)';
+
+                            setTimeout(() => {
+                                loginButton.disabled = false;
+                                loginButton.innerHTML = '<span>登录系统</span>';
+                                loginButton.style.background = 'linear-gradient(90deg, var(--primary), var(--primary-light))';
+                            }, 1500);
+                        }
+                    })
+                    .catch(error => {
+                        console.error('登录请求出错:', error);
+
+                        loginButton.innerHTML = '<span>网络错误</span>';
+                        loginButton.style.background = 'linear-gradient(90deg, #ff4757, #ff6b81)';
+
+                        setTimeout(() => {
+                            loginButton.disabled = false;
+                            loginButton.innerHTML = '<span>登录系统</span>';
+                            loginButton.style.background = 'linear-gradient(90deg, var(--primary), var(--primary-light))';
+                        }, 1500);
+                    });
+            });
+        }
+
+        // 输入框焦点动画
+        const inputs = document.querySelectorAll('input');
+        inputs.forEach(input => {
+            input.addEventListener('focus', function() {
+                this.parentElement.style.transform = 'scale(1.02)';
+            });
+
+            input.addEventListener('blur', function() {
+                this.parentElement.style.transform = 'scale(1)';
+            });
+        });
+    });
+</script>
+</body>
+</html>

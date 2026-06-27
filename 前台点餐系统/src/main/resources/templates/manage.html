@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>菜品管理系统</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #ff6b6b;
+            --primary-light: #ff8e8e;
+            --primary-dark: #e55c5c;
+            --secondary: #4ecdc4;
+            --dark: #2b2d42;
+            --light: #f8f9fa;
+            --gray: #8d99ae;
+            --light-gray: #edf2f4;
+            --white: #ffffff;
+            --shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            --transition: all 0.3s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #f9f7fe 0%, #f0edfc 100%);
+            color: var(--dark);
+            line-height: 1.6;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        /* 整体布局 */
+        .app-container {
+            display: flex;
+            width: 100%;
+        }
+
+        /* 左侧导航样式 */
+        .sidebar {
+            width: 260px;
+            background: linear-gradient(135deg, var(--dark), #1d1f30);
+            color: var(--white);
+            padding: 30px 0;
+            height: 100vh;
+            position: fixed;
+            box-shadow: var(--shadow);
+            transition: var(--transition);
+            z-index: 100;
+        }
+
+        .brand {
+            padding: 0 25px 25px;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 25px;
+        }
+
+        .brand i {
+            font-size: 28px;
+            margin-right: 12px;
+            color: var(--primary);
+        }
+
+        .brand h1 {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+
+        .nav-menu {
+            list-style: none;
+            padding: 0 15px;
+        }
+
+        .nav-menu li {
+            margin-bottom: 5px;
+        }
+
+        .nav-menu a {
+            display: flex;
+            align-items: center;
+            padding: 14px 20px;
+            color: rgba(255, 255, 255, 0.85);
+            text-decoration: none;
+            border-radius: 8px;
+            transition: var(--transition);
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .nav-menu a i {
+            margin-right: 12px;
+            font-size: 18px;
+            width: 24px;
+            text-align: center;
+        }
+
+        .nav-menu a:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--white);
+            transform: translateX(5px);
+        }
+
+        .nav-menu a.active {
+            background: linear-gradient(90deg, var(--primary), rgba(255, 107, 107, 0.2));
+            color: var(--white);
+            box-shadow: 0 4px 12px rgba(255, 82, 82, 0.25);
+        }
+
+        /* 主内容区域 */
+        .main-content {
+            flex: 1;
+            margin-left: 260px;
+            padding: 30px;
+            width: calc(100% - 260px);
+        }
+
+        /* 标题样式 */
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--dark);
+            position: relative;
+            display: inline-block;
+            padding-bottom: 15px;
+        }
+
+        .header h1::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 4px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            border-radius: 2px;
+        }
+
+        /* 管理卡片容器 */
+        .management-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 30px;
+        }
+
+        /* 卡片样式 */
+        .card {
+            background: var(--white);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+            transition: var(--transition);
+            position: relative;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 25px rgba(0, 0, 0, 0.12);
+        }
+
+        .card-header {
+            background: linear-gradient(90deg, var(--primary), var(--primary-light));
+            color: var(--white);
+            padding: 15px 25px;
+            font-size: 20px;
+            font-weight: 600;
+        }
+
+        .card-body {
+            padding: 25px;
+        }
+
+        /* 表单元素样式 */
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: var(--dark);
+            font-size: 15px;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            background: var(--light);
+            font-size: 15px;
+            transition: var(--transition);
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.2);
+        }
+
+        .form-control::placeholder {
+            color: #a0a0a0;
+        }
+
+        .btn {
+            display: inline-block;
+            padding: 12px 25px;
+            background: linear-gradient(90deg, var(--primary), var(--primary-light));
+            color: var(--white);
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+            text-align: center;
+            width: 100%;
+            box-shadow: 0 4px 10px rgba(255, 107, 107, 0.3);
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(255, 107, 107, 0.4);
+        }
+
+        .btn-delete {
+            background: linear-gradient(90deg, #ff4757, #ff6b81);
+        }
+
+        .file-input {
+            position: relative;
+            display: block;
+        }
+
+        .file-input input[type="file"] {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .file-input label {
+            display: block;
+            padding: 12px 15px;
+            background: var(--light);
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            text-align: center;
+            color: var(--gray);
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .file-input label:hover {
+            background: var(--light-gray);
+        }
+
+        .file-input i {
+            margin-right: 8px;
+        }
+
+        .select-wrapper {
+            position: relative;
+        }
+
+        .select-wrapper::after {
+            content: '\f078';
+            font-family: 'Font Awesome 5 Free';
+            font-weight: 900;
+            position: absolute;
+            top: 50%;
+            right: 15px;
+            transform: translateY(-50%);
+            color: var(--gray);
+            pointer-events: none;
+        }
+
+        .select-wrapper select {
+            appearance: none;
+            -webkit-appearance: none;
+            -moz-appearance: none;
+            width: 100%;
+            padding: 12px 15px;
+            border: 1px solid #e0e0e0;
+            border-radius: 8px;
+            background: var(--light);
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .management-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .header h1 {
+                font-size: 28px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <!-- 左侧导航 -->
+    <div class="sidebar">
+        <div class="brand">
+            <i class="fas fa-utensils"></i>
+            <h1>美食天地</h1>
+        </div>
+        <ul class="nav-menu">
+            <li><a href="/main"><i class="fas fa-home"></i> <span>首页</span></a></li>
+            <li><a href="/manage" class="active"><i class="fas fa-list"></i> <span>菜品管理</span></a></li>
+            <li><a href="/order"><i class="fas fa-receipt"></i> <span>订单管理</span></a></li>
+        </ul>
+    </div>
+
+    <!-- 主内容区域 -->
+    <div class="main-content">
+        <div class="header">
+            <h1><i class="fas fa-utensils"></i> 菜品管理</h1>
+        </div>
+
+        <div class="management-grid">
+            <!-- 添加新菜品卡片 -->
+            <div class="card">
+                <div class="card-header">
+                    <i class="fas fa-plus-circle"></i> 添加新菜品
+                </div>
+                <div class="card-body">
+                    <form action="/addFood" method="post" enctype="multipart/form-data">
+                        <div class="form-group">
+                            <label for="add-category"><i class="fas fa-tag"></i> 菜品种类</label>
+                            <input type="text" class="form-control" id="add-category" name="category" placeholder="输入菜品种类" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="add-name"><i class="fas fa-utensil-spoon"></i> 菜名</label>
+                            <input type="text" class="form-control" id="add-name" name="name" placeholder="输入菜品名称" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="add-price"><i class="fas fa-yen-sign"></i> 价格</label>
+                            <input type="number" class="form-control" id="add-price" name="price" step="0.01" placeholder="输入菜品价格" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label><i class="fas fa-image"></i> 菜品图片</label>
+                            <div class="file-input">
+                                <input type="file" id="add-image" name="image" accept="image/*">
+                                <label for="add-image"><i class="fas fa-cloud-upload-alt"></i> 选择图片文件</label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn">
+                            <i class="fas fa-plus"></i> 添加菜品
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 修改菜品卡片 -->
+            <div class="card">
+                <div class="card-header">
+                    <i class="fas fa-edit"></i> 修改已有菜品
+                </div>
+                <div class="card-body">
+                    <form action="/updateFood" method="post" enctype="multipart/form-data">
+                        <!-- 替换这个硬编码的ID输入 -->
+                        <!-- <input type="hidden" id="update-id" name="id" value="要修改的菜品ID"> -->
+
+                        <!-- 添加菜品选择器和动态ID字段 -->
+                        <div class="form-group">
+                            <label for="select-food"><i class="fas fa-list"></i> 选择菜品</label>
+                            <div class="select-wrapper">
+                                <select id="select-food" class="form-control" onchange="fillForm(this)">
+                                    <option value="">-- 请选择菜品 --</option>
+                                    <option th:each="food : ${foods}"
+                                            th:value="${food.id}"
+                                            th:data-category="${food.category}"
+                                            th:data-name="${food.name}"
+                                            th:data-price="${food.price}"
+                                            th:text="${food.name}">
+                                    </option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <input type="hidden" id="update-id" name="id"> <!-- 动态ID -->
+
+                        <!-- 保留原有表单字段 -->
+                        <div class="form-group">
+                            <label for="update-category"><i class="fas fa-tag"></i> 菜品种类</label>
+                            <input type="text" class="form-control" id="update-category" name="category" placeholder="输入菜品种类" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="update-name"><i class="fas fa-utensil-spoon"></i> 菜名</label>
+                            <input type="text" class="form-control" id="update-name" name="name" placeholder="输入菜品名称" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="update-price"><i class="fas fa-yen-sign"></i> 价格</label>
+                            <input type="number" class="form-control" id="update-price" name="price" step="0.01" placeholder="输入菜品价格" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label><i class="fas fa-image"></i> 菜品图片</label>
+                            <div class="file-input">
+                                <input type="file" id="update-image" name="image" accept="image/*">
+                                <label for="update-image"><i class="fas fa-cloud-upload-alt"></i> 选择图片文件</label>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn">
+                            <i class="fas fa-sync-alt"></i> 更新菜品
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- 删除菜品卡片 -->
+            <div class="card">
+                <div class="card-header">
+                    <i class="fas fa-trash-alt"></i> 删除已有菜品
+                </div>
+                <div class="card-body">
+                    <form action="/deleteFood" method="post">
+                        <div class="form-group">
+                            <label for="delete-food-id"><i class="fas fa-list"></i> 选择要删除的菜品</label>
+                            <div class="select-wrapper">
+                                <select id="delete-food-id" name="id" class="form-control">
+                                    <option th:each="food : ${foods}" th:value="${food.id}" th:text="${food.name}"></option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-delete">
+                            <i class="fas fa-trash"></i> 删除菜品
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 文件输入标签文本更新
+    document.querySelectorAll('input[type="file"]').forEach(input => {
+        input.addEventListener('change', function() {
+            const label = this.nextElementSibling;
+            if (this.files.length > 0) {
+                label.innerHTML = `<i class="fas fa-check-circle"></i> ${this.files[0].name}`;
+                label.style.color = '#28a745';
+            } else {
+                label.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> 选择图片文件';
+                label.style.color = '';
+            }
+        });
+    });
+
+    // 卡片悬停效果
+    document.querySelectorAll('.card').forEach(card => {
+        card.addEventListener('mouseenter', function() {
+            this.style.transform = 'translateY(-5px)';
+        });
+
+        card.addEventListener('mouseleave', function() {
+            this.style.transform = 'translateY(0)';
+        });
+    });
+    // 在现有的<script>标签内添加这个函数
+    function fillForm(select) {
+        const selected = select.options[select.selectedIndex];
+        if (!selected.value) return;
+
+        // 设置隐藏的ID字段
+        document.getElementById('update-id').value = selected.value;
+
+        // 填充表单字段
+        document.getElementById('update-category').value = selected.dataset.category;
+        document.getElementById('update-name').value = selected.dataset.name;
+        document.getElementById('update-price').value = selected.dataset.price;
+    }
+</script>
+</body>
+</html>

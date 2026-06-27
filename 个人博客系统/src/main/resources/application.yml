@@ -1,0 +1,58 @@
+# 应用程序配置
+# 包含Spring Boot应用的各种配置项，如数据源、模板引擎、静态资源等
+spring:
+  application:
+    # 应用程序名称
+    name: demo1
+
+  # MVC配置 - 关键修复！
+  mvc:
+    # 静态资源路径模式，指定静态资源的访问路径
+    static-path-pattern: /static/**
+    # JSP 视图配置
+    view:
+      prefix: /WEB-INF/jsp/
+      suffix: .jsp
+
+  # 静态资源配置
+  web:
+    resources:
+      # 静态资源位置
+      static-locations: classpath:/static/
+      cache:
+        # 缓存时间，开发时设为0，修改即时生效
+        period: 0  # 开发时设为0，修改即时生效
+
+  # 数据库配置
+  datasource:
+    # MySQL驱动类名
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # 数据库连接URL，包含字符编码、时区等设置
+    url: jdbc:mysql://localhost:3306/Blog_System?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    # 数据库用户名
+    username: root
+    # 数据库密码
+    password:
+
+  # Servlet配置支持文件上传
+  servlet:
+    multipart:
+      # 单个文件最大大小
+      max-file-size: 10MB
+      # 单次请求最大大小
+      max-request-size: 10MB
+
+# 服务器配置
+server:
+  # 服务器端口号
+  port: 8080  # 恢复默认端口
+
+# 用户头像上传路径
+user:
+  avatar:
+    upload:
+      # 上传路径配置
+      path: uploads/avatars/
+    access:
+      # 访问路径配置
+      path: /uploads/avatars/

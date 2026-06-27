@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单管理 - 美食天地</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #ff6b6b;
+            --primary-light: #ff8e8e;
+            --primary-dark: #e55c5c;
+            --secondary: #4ecdc4;
+            --dark: #2b2d42;
+            --light: #f8f9fa;
+            --gray: #8d99ae;
+            --light-gray: #edf2f4;
+            --white: #ffffff;
+            --shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            --transition: all 0.3s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Noto Sans SC', sans-serif;
+            background: linear-gradient(135deg, #f9f7fe 0%, #f0edfc 100%);
+            color: var(--dark);
+            line-height: 1.6;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        .app-container {
+            display: flex;
+            width: 100%;
+        }
+
+        .sidebar {
+            width: 260px;
+            background: linear-gradient(135deg, var(--dark), #1d1f30);
+            color: var(--white);
+            padding: 30px 0;
+            height: 100vh;
+            position: fixed;
+            box-shadow: var(--shadow);
+            transition: var(--transition);
+            z-index: 100;
+        }
+
+        .brand {
+            padding: 0 25px 25px;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 25px;
+        }
+
+        .brand i {
+            font-size: 28px;
+            margin-right: 12px;
+            color: var(--primary);
+        }
+
+        .brand h1 {
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+
+        .nav-menu {
+            list-style: none;
+            padding: 0 15px;
+        }
+
+        .nav-menu li {
+            margin-bottom: 5px;
+        }
+
+        .nav-menu a {
+            display: flex;
+            align-items: center;
+            padding: 14px 20px;
+            color: rgba(255, 255, 255, 0.85);
+            text-decoration: none;
+            border-radius: 8px;
+            transition: var(--transition);
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .nav-menu a i {
+            margin-right: 12px;
+            font-size: 18px;
+            width: 24px;
+            text-align: center;
+        }
+
+        .nav-menu a:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--white);
+            transform: translateX(5px);
+        }
+
+        .nav-menu a.active {
+            background: linear-gradient(90deg, var(--primary), rgba(255, 107, 107, 0.2));
+            color: var(--white);
+            box-shadow: 0 4px 12px rgba(255, 82, 82, 0.25);
+        }
+
+        .main-content {
+            flex: 1;
+            margin-left: 260px;
+            padding: 30px;
+            width: calc(100% - 260px);
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--dark);
+            position: relative;
+            display: inline-block;
+            padding-bottom: 15px;
+        }
+
+        .header h1::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 4px;
+            background: linear-gradient(90deg, var(--primary), var(--secondary));
+            border-radius: 2px;
+        }
+
+        .order-container {
+            background: var(--white);
+            border-radius: 16px;
+            box-shadow: var(--shadow);
+            overflow: hidden;
+        }
+
+        .order-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .order-table th,
+        .order-table td {
+            padding: 16px 24px;
+            text-align: left;
+            border-bottom: 1px solid var(--light-gray);
+        }
+
+        .order-table th {
+            background: var(--light);
+            font-weight: 600;
+            color: var(--dark);
+            text-transform: uppercase;
+            font-size: 14px;
+            letter-spacing: 0.5px;
+        }
+
+        .order-table tbody tr:hover {
+            background: rgba(255, 107, 107, 0.05);
+        }
+
+        .order-id {
+            font-weight: 600;
+            color: var(--primary);
+        }
+
+        .order-total {
+            color: var(--primary);
+            font-weight: 600;
+        }
+
+        .order-date {
+            color: var(--gray);
+            font-size: 14px;
+        }
+
+        .food-items {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .food-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            border-bottom: 1px dashed var(--light-gray);
+        }
+
+        .food-item:last-child {
+            border-bottom: none;
+        }
+
+        .food-name {
+            flex: 2;
+        }
+
+        .food-quantity {
+            flex: 1;
+            text-align: center;
+        }
+
+        .food-price {
+            flex: 1;
+            text-align: right;
+        }
+
+        .actions-cell {
+            display: flex;
+            gap: 10px;
+        }
+
+        .delete-btn {
+            background: var(--primary-light);
+            border: none;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .delete-btn:hover {
+            background: var(--primary-dark);
+        }
+
+        @media (max-width: 992px) {
+            .sidebar {
+                width: 80px;
+            }
+
+            .brand h1, .nav-menu span {
+                display: none;
+            }
+
+            .brand {
+                justify-content: center;
+                padding: 0 0 25px;
+            }
+
+            .nav-menu a {
+                justify-content: center;
+            }
+
+            .nav-menu a i {
+                margin-right: 0;
+                font-size: 20px;
+            }
+
+            .main-content {
+                margin-left: 80px;
+                width: calc(100% - 80px);
+            }
+        }
+
+        @media (max-width: 768px) {
+            .order-table {
+                display: block;
+                overflow-x: auto;
+            }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 50px 20px;
+        }
+
+        .empty-state i {
+            font-size: 64px;
+            color: var(--primary-light);
+            margin-bottom: 20px;
+        }
+
+        .empty-state h3 {
+            font-size: 24px;
+            color: var(--dark);
+            margin-bottom: 10px;
+        }
+
+        .empty-state p {
+            color: var(--gray);
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        .context-menu {
+            position: absolute;
+            background: var(--white);
+            box-shadow: var(--shadow);
+            border-radius: 8px;
+            padding: 8px 0;
+            z-index: 1000;
+            display: none;
+            width: 120px;
+        }
+
+        .context-menu ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .context-menu li {
+            padding: 10px 20px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: var(--transition);
+        }
+
+        .context-menu li:hover {
+            background: var(--light-gray);
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 15px 25px;
+            border-radius: 8px;
+            background: var(--primary);
+            color: white;
+            box-shadow: var(--shadow);
+            transform: translateX(150%);
+            transition: transform 0.3s ease;
+            z-index: 1000;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+        }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <!-- 左侧导航 -->
+    <div class="sidebar">
+        <div class="brand">
+            <i class="fas fa-utensils"></i>
+            <h1>美食天地</h1>
+        </div>
+        <ul class="nav-menu">
+            <li><a href="/main"><i class="fas fa-home"></i> <span>首页</span></a></li>
+            <li><a href="/manage"><i class="fas fa-list"></i> <span>菜品管理</span></a></li>
+            <li><a href="/order" class="active"><i class="fas fa-receipt"></i> <span>订单管理</span></a></li>
+        </ul>
+    </div>
+
+    <!-- 主内容区域 -->
+    <div class="main-content">
+        <div class="header">
+            <h1><i class="fas fa-receipt"></i> 订单管理</h1>
+            <p>共 <span th:text="${#lists.size(orders)}">0</span> 个订单</p>
+        </div>
+
+        <div class="order-container">
+            <table class="order-table">
+                <thead>
+                <tr>
+                    <th>订单编号</th>
+                    <th>下单时间</th>
+                    <th>菜品详情</th>
+                    <th>总价</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="order : ${orders}" th:data-id="${order.id}">
+                    <td class="order-id" th:text="${order.orderNumber}">#1001</td>
+                    <td class="order-date" th:text="${order.createTime}">2023-06-15 14:30</td>
+                    <td>
+                        <ul class="food-items">
+                            <li class="food-item" th:each="item : ${order.orderedFood}">
+                                <span class="food-name" th:text="${item.name}">菜品名称</span>
+                                <span class="food-quantity" th:text="'×' + ${item.quantity}">×1</span>
+                                <span class="food-price" th:text="'¥' + ${#numbers.formatDecimal(item.price,1,2)}">¥25.00</span>
+                            </li>
+                        </ul>
+                    </td>
+                    <td class="order-total" th:text="'¥' + ${#numbers.formatDecimal(order.totalPrice, 1, 2)}">¥128.00</td>
+                    <td class="actions-cell">
+                        <button class="delete-btn" th:data-id="${order.id}">
+                            <i class="fas fa-trash"></i> 删除
+                        </button>
+                    </td>
+                </tr>
+
+                <tr th:if="${#lists.isEmpty(orders)}">
+                    <td colspan="5">
+                        <div class="empty-state">
+                            <i class="fas fa-clipboard-list"></i>
+                            <h3>暂无订单信息</h3>
+                            <p>当前还没有任何订单记录</p>
+                        </div>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- 右键菜单 -->
+<div id="contextMenu" class="context-menu">
+    <ul>
+        <li id="deleteOrder">删除订单</li>
+    </ul>
+</div>
+
+<!-- 通知 -->
+<div id="notification" class="notification">
+    <i class="fas fa-check-circle"></i>
+    <span id="notificationText">操作成功</span>
+</div>
+
+<script>
+    // 全局变量存储当前操作的订单ID
+    let currentOrderId = null;
+
+    // 显示通知
+    function showNotification(message, isSuccess = true) {
+        const notification = document.getElementById('notification');
+        const text = document.getElementById('notificationText');
+
+        text.textContent = message;
+        notification.style.background = isSuccess ? 'var(--primary)' : '#ff4757';
+        notification.classList.add('show');
+
+        setTimeout(() => {
+            notification.classList.remove('show');
+        }, 3000);
+    }
+
+    // 删除订单函数
+    function deleteOrder(orderId) {
+        if (orderId && confirm('确定要删除这个订单吗？')) {
+            fetch('/deleteOrder', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: `orderId=${orderId}`
+            })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        showNotification('订单删除成功');
+                        // 移除表格行
+                        const row = document.querySelector(`tr[data-id="${orderId}"]`);
+                        if (row) {
+                            row.style.opacity = '0';
+                            setTimeout(() => {
+                                row.remove();
+                                // 如果删除了所有订单，显示空状态
+                                if (document.querySelectorAll('.order-table tbody tr').length <= 1) {
+                                    document.querySelector('.empty-state').style.display = 'block';
+                                }
+                            }, 300);
+                        }
+                    } else {
+                        showNotification('订单删除失败: ' + data.message, false);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    showNotification('删除订单时发生错误', false);
+                });
+        }
+    }
+
+    // 右键菜单功能
+    document.querySelectorAll('.order-table tbody tr').forEach(row => {
+        row.addEventListener('contextmenu', function(e) {
+            e.preventDefault();
+            currentOrderId = this.getAttribute('data-id');
+            const contextMenu = document.getElementById('contextMenu');
+            contextMenu.style.display = 'block';
+            contextMenu.style.left = `${e.pageX}px`;
+            contextMenu.style.top = `${e.pageY}px`;
+        });
+    });
+
+    // 点击其他地方隐藏菜单
+    document.addEventListener('click', function() {
+        document.getElementById('contextMenu').style.display = 'none';
+    });
+
+    // 删除订单功能
+    document.getElementById('deleteOrder').addEventListener('click', function() {
+        if (currentOrderId) {
+            deleteOrder(currentOrderId);
+        }
+    });
+
+    // 按钮删除功能
+    document.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const orderId = this.getAttribute('data-id');
+            if (orderId) {
+                deleteOrder(orderId);
+            }
+        });
+    });
+</script>
+</body>
+</html>
