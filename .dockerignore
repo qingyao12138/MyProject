@@ -1,0 +1,32 @@
+# 构建上下文瘦身：下面这些要么体积巨大，要么由容器自己生成
+target/
+!.mvn/
+logs/
+*.log
+
+# 前端依赖与产物（前端有自己的 Dockerfile 和 .dockerignore）
+frontend/node_modules/
+frontend/dist/
+
+# 大文件，一个都不该进构建上下文
+ollama_data/
+models/
+migrate_out/
+*.dump
+crawl-output/
+campus_data/
+student_data/
+tool_docs/
+
+# 运行时产物与本地环境
+.venv/
+.idea/
+.git/
+tools/runs/
+tools/_chrome_profile/
+tools/_rendered/
+tools/_probe/
+*.zip
+
+# 数据库备份：pg 容器通过 bind mount 读，不走镜像
+tools_py_backup_*.zip

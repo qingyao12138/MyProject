@@ -1,0 +1,91 @@
+package org.example.demo.service;
+
+import org.example.demo.vo.ChatVO;
+import org.example.demo.vo.RetrievalFilter;
+
+public interface RagService {
+
+    /**
+     * RAG 问答（一次性返回）
+     *
+     * @param sessionId 会话标识，首轮传 null
+     */
+    default ChatVO ask(Long userId, String question, String sessionId) {
+        return ask(userId, question, sessionId, null);
+    }
+
+    /**
+     * RAG 问答（一次性返回），可指定检索模式
+     *
+     * @param mode vector / hybrid，传 null 取配置文件中的设置
+     */
+    default ChatVO ask(Long userId, String question, String sessionId, String mode) {
+        return ask(userId, question, sessionId, mode, null);
+    }
+
+    /**
+     * RAG 问答（一次性返回），可指定检索模式与元数据过滤
+     *
+     * @param filter 年份/来源过滤，null 表示不过滤
+     */
+    ChatVO ask(Long userId, String question, String sessionId, String mode, RetrievalFilter filter);
+
+    /**
+     * RAG 问答（流式返回）
+     *
+     * @param sessionId 会话标识，首轮传 null
+     * @param listener  流式回调：先 onMeta 再多次 onDelta，最后 onDone
+     */
+    default void askStream(Long userId, String question, String sessionId, StreamListener listener) {
+        askStream(userId, question, sessionId, null, listener);
+    }
+
+    /**
+     * RAG 问答（流式返回），可指定检索模式
+     */
+    default void askStream(Long userId, String question, String sessionId, String mode, StreamListener listener) {
+        askStream(userId, question, sessionId, mode, null, listener);
+    }
+
+    /**
+     * RAG 问答（流式返回），可指定检索模式与元数据过滤
+     */
+    void askStream(Long userId, String question, String sessionId, String mode,
+                   RetrievalFilter filter, StreamListener listener);
+
+    /**
+     * 流式问答回调
+     */
+    interface StreamListener {
+
+        /**
+         * 检索完成，先告知来源与会话标识，前端可立即展示引用
+         */
+        void onMeta(ChatVO meta);
+
+        /**
+         * 增量文本
+         */
+        void onDelta(String text);
+
+        /**
+         * 思考过程的增量（仅本地模型开着 {@code rag.model.think} 时会有）。
+         * <p>
+         * 与 {@link #onDelta} 严格分开：思考内容不进答案、不进缓存、不落库，
+         * 只用来让界面在正文出现前有东西可显示。默认什么都不做，
+         * 不关心思考过程的实现（比如同步问答）可以不覆盖它。
+         */
+        default void onThinking(String text) {
+        }
+
+        /**
+         * 生成结束并已落库
+         */
+        void onDone(ChatVO result);
+
+        /**
+         * 异常
+         */
+        void onError(Throwable error);
+    }
+}

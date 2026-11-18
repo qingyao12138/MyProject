@@ -1,0 +1,83 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### 语料工具临时产物 ###
+tools/runs/
+tools/__pycache__/
+tools/_chrome_profile*/
+tools/_probe/
+
+### 模型与抓取语料（体积大，按 README 重新获取） ###
+models/
+ollama_data/
+ollama_models/
+campus_data/
+student_data/
+crawl-output/
+test-docs/
+*.log
+
+# 自举拉起的子进程日志（ollama / rerank）
+logs/
+
+# 迁移备份输出（默认在项目外，放项目内时忽略）
+migrate_out/
+*.dump
+
+# API Key 等敏感配置，不要提交
+.env
+.env.local
+
+# 数据库备份产物（单份约 700MB）
+backups/
+
+# 运行时临时文件
+.tmp_token
+
+# 前端依赖与构建产物
+frontend/node_modules/
+frontend/dist/
+node_modules/
+
+# 浏览器配置目录：这是一个完整的 Edge 用户目录，含 Cookies / Login Data / Cache。
+# 上面只忽略了 _chrome_profile*，漏了这个；打包提交等于把浏览器配置一起交出去
+tools/browser_fetch/edge_profile/
+
+# 历史备份副本（用 git 之后不再需要靠复制文件夹管理版本）
+_backup_*/
+tools_py_backup_*.zip
+
+# Python 缓存
+__pycache__/
+*.pyc

@@ -1,0 +1,111 @@
+package org.example.demo.common;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+import java.util.stream.Collectors;
+
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    /**
+     * 认证失败：401。放在 RuntimeException 之前，Spring 会优先匹配更具体的类型。
+     */
+    @ExceptionHandler(AuthException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public Result<Void> handleAuthException(AuthException e) {
+        log.warn("认证失败：{}", e.getMessage());
+        return Result.error(401, e.getMessage());
+    }
+
+    @ExceptionHandler(RuntimeException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleRuntimeException(RuntimeException e) {
+        log.error("业务异常：{}", e.getMessage(), e);
+        return Result.error(400, safeMessage(e));
+    }
+
+    /**
+     * 业务异常回显原文（"用户名已存在"这类是给人看的），技术异常统一话术。
+     * <p>
+     * 原来无差别回显 {@code e.getMessage()}：一条 SQL 语法错误会把 SQL 片段、
+     * 表名、列名一起返回给前端；空指针会带上变量名。这些都属于内部结构泄露。
+     */
+    private String safeMessage(Throwable e) {
+        if (e instanceof NullPointerException
+                || e instanceof IllegalStateException
+                || e instanceof org.springframework.dao.DataAccessException) {
+            return "请求处理失败，请稍后重试";
+        }
+        String message = e.getMessage();
+        if (message == null || message.isBlank()) {
+            return "请求处理失败，请稍后重试";
+        }
+        // 过长的 message 多半是框架拼的详细信息，不整段回显
+        return message.length() > 200 ? "请求处理失败，请稍后重试" : message;
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleValidationException(MethodArgumentNotValidException e) {
+        String message = e.getBindingResult().getFieldErrors().stream()
+                .map(FieldError::getDefaultMessage)
+                .collect(Collectors.joining(", "));
+        return Result.error(400, message);
+    }
+
+    @ExceptionHandler(BadCredentialsException.class)
+    @ResponseStatus(HttpStatus.UNAUTHORIZED)
+    public Result<Void> handleBadCredentialsException(BadCredentialsException e) {
+        return Result.error(401, "用户名或密码错误");
+    }
+
+    /**
+     * 内容协商失败：客户端的 Accept 头与接口 produces 不匹配。
+     * 典型场景是流式问答（produces = text/event-stream）被以 Accept: application/json 调用，
+     * 若不单独处理会落进通用异常分支返回 500，对调用方是误导。
+     */
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    @ResponseStatus(HttpStatus.NOT_ACCEPTABLE)
+    public Result<Void> handleNotAcceptable(HttpMediaTypeNotAcceptableException e) {
+        log.warn("内容协商失败：{}", e.getMessage());
+        return Result.error(406, "接口不返回该 Accept 类型；流式问答请携带 Accept: text/event-stream");
+    }
+
+    /**
+     * 路径不存在。
+     *
+     * <p>不单独处理的话会落进下面的 {@code Exception} 分支变成 500 + 一整段堆栈：
+     * 对方只是把接口名打错了，却收到"服务器内部错误"，还会把 `No static resource api/xxx`
+     * 这种内部结构写在响应里。爬虫扫目录时更会刷满错误日志。
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public Result<Void> handleNoResourceFound(NoResourceFoundException e) {
+        log.debug("路径不存在：{}", e.getResourcePath());
+        return Result.error(404, "接口不存在");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public Result<Void> handleAccessDeniedException(AccessDeniedException e) {
+        return Result.error(403, "没有权限访问");
+    }
+
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public Result<Void> handleException(Exception e) {
+        log.error("系统异常：{}", e.getMessage(), e);
+        return Result.error(500, "系统内部错误");
+    }
+}

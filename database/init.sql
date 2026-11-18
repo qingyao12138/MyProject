@@ -1,0 +1,160 @@
+-- 启用pgvector扩展
+CREATE EXTENSION IF NOT EXISTS vector;
+
+-- 启用三元组相似度扩展（混合检索的关键词通道使用）
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- 用户表
+CREATE TABLE users (
+    id BIGSERIAL PRIMARY KEY,
+    username VARCHAR(50) NOT NULL UNIQUE,
+    password VARCHAR(255) NOT NULL,
+    student_number VARCHAR(20),
+    email VARCHAR(100),
+    status INT DEFAULT 1,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    deleted INT DEFAULT 0
+);
+
+-- 角色表
+CREATE TABLE roles (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(20) NOT NULL
+);
+
+-- 用户角色关系表
+CREATE TABLE user_roles (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    role_id BIGINT NOT NULL REFERENCES roles(id)
+);
+
+-- 文档信息表
+CREATE TABLE documents (
+    id BIGSERIAL PRIMARY KEY,
+    filename VARCHAR(255) NOT NULL,
+    source VARCHAR(255),
+    status INT DEFAULT 0,
+    uploader_id BIGINT REFERENCES users(id),
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    deleted INT DEFAULT 0
+);
+
+-- 文档分块表（RAG核心）
+CREATE TABLE document_chunks (
+    id BIGSERIAL PRIMARY KEY,
+    document_id BIGINT NOT NULL REFERENCES documents(id),
+    content TEXT NOT NULL,
+    page_num INT,
+    embedding vector(1024),
+    -- 关键词通道的倒排索引：入库时由应用层用 jieba 切好词、空格连接后写入，
+    -- PostgreSQL 的 simple 配置不认中文，直接 to_tsvector(content) 只会得到一整个词。
+    content_tsv tsvector,
+    -- 所属父块。子块负责召回（语义集中），父块负责提供上下文（整章 / 整段）。
+    -- 为空时窗口扩展退回「按 id 取前后相邻块」，所以这一列允许为空。
+    parent_id BIGINT
+);
+
+-- 父块表：检索以子块为单位，生成以父块为单位。
+-- 单独建表而不是给 document_chunks 加 level 列，是因为检索层有十余条 SQL 直接查分块表，
+-- 混进去要逐条加 level 过滤，漏一处父块就会被当正文召回。
+CREATE TABLE document_parents (
+    id BIGSERIAL PRIMARY KEY,
+    document_id BIGINT NOT NULL REFERENCES documents(id),
+    parent_index INT NOT NULL,
+    content TEXT NOT NULL,
+    chapter VARCHAR(300),
+    first_chunk_id BIGINT NOT NULL,
+    chunk_count INT NOT NULL,
+    char_count INT NOT NULL
+);
+
+-- 聊天历史表
+CREATE TABLE chat_history (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT NOT NULL REFERENCES users(id),
+    session_id VARCHAR(64),
+    question TEXT NOT NULL,
+    answer TEXT,
+    sources TEXT,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 办事导航表
+CREATE TABLE navigation (
+    id BIGSERIAL PRIMARY KEY,
+    title VARCHAR(255) NOT NULL,
+    steps TEXT,
+    materials TEXT,
+    department VARCHAR(100),
+    contact VARCHAR(100),
+    source VARCHAR(255),
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    deleted INT DEFAULT 0
+);
+
+-- 用户反馈表
+CREATE TABLE feedback (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id),
+    question TEXT,
+    type VARCHAR(50),
+    status INT DEFAULT 0,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 操作日志表
+CREATE TABLE operation_log (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id),
+    operation VARCHAR(255),
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 创建索引
+CREATE INDEX idx_users_username ON users(username);
+CREATE INDEX idx_documents_filename ON documents(filename);
+CREATE INDEX idx_document_chunks_document_id ON document_chunks(document_id);
+CREATE INDEX idx_chat_history_user_id ON chat_history(user_id);
+
+-- 父子块：命中子块后按 parent_id 取父块；回填时按 (document_id, first_chunk_id) 定位归属，
+-- 缺这个复合索引会让回填退化成「每块扫一遍父表」，10 万块的迁移要跑几十分钟
+CREATE INDEX idx_document_chunks_parent ON document_chunks(parent_id);
+CREATE INDEX idx_document_parents_document ON document_parents(document_id);
+CREATE INDEX idx_document_parents_doc_first ON document_parents(document_id, first_chunk_id);
+
+-- 会话内按时间取上下文
+CREATE INDEX idx_chat_history_session ON chat_history(user_id, session_id, create_time);
+
+-- HNSW向量索引
+CREATE INDEX idx_document_chunks_embedding ON document_chunks
+USING hnsw (embedding vector_cosine_ops)
+WITH (m = 16, ef_construction = 200);
+
+-- 关键词召回（倒排索引版）使用的 GIN 索引。
+-- 注意：大批量导入时这个索引会显著拖慢写入（实测 100 行/秒）。正确做法是
+-- 导入完成后再建索引，或者用 CREATE INDEX CONCURRENTLY 在线建。
+CREATE INDEX idx_document_chunks_tsv ON document_chunks USING GIN(content_tsv);
+
+-- 【已废弃，见 migrate-v10】曾为 content LIKE '%词%' 建的三元组索引。
+-- 中文分词结果绝大多数是两个字，两字词没有完整三元组可用，索引直接退化成全表扫描；
+-- 关键词通道改用 content_tsv 倒排后，全项目已无任何查询需要它（唯一一处
+-- LIKE '【%' 是前缀匹配，trgm 也用不上）。新库不再创建，存量库由
+-- database/migrate-v10-drop-unused-index.sql 删除。
+
+-- 文档分块表说明：embedding 与 content 同表存储，向量召回与关键词召回共用同一批分块
+COMMENT ON COLUMN document_chunks.embedding IS '分块向量，由 bge-m3 生成，与 content 同表存储，向量与关键词两路召回共用';
+
+-- 插入初始角色数据
+INSERT INTO roles (name) VALUES ('STUDENT');
+INSERT INTO roles (name) VALUES ('TEACHER');
+INSERT INTO roles (name) VALUES ('ADMIN');
+
+-- 插入管理员账号（密码：admin123，BCrypt加密）
+INSERT INTO users (username, password, student_number, email, status)
+VALUES ('admin', '$2a$10$N.zmdr9k7uOCQb376NoUnuTJ8iAt6Z5EHsM8lE9lBOsl7iKTVKIUi', NULL, 'admin@example.com', 1);
+
+INSERT INTO user_roles (user_id, role_id) VALUES (1, 3);

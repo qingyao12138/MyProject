@@ -1,0 +1,28 @@
+FROM E:/毕业设计/RAG问答系统/Demo/target/gguf/Qwen3.5-9B-Q4_K_M.gguf
+
+# 模板里绝对不能出现 <think> 字样。
+#
+# 实测（tools 里那轮 probe）：
+#   · 结尾写 <|im_start|>assistant\n          → 模型自己补一个"空 think 块"再答，22~25 tok，1 秒
+#   · 结尾写 <|im_start|>assistant\n<think>\n → 真思考，200 tok 用尽还没开始答
+#   · 只要模板里出现 <think>，ollama 就认定这是思考模型、默认 think=true，
+#     并按自己的规则重写生成提示，把模板里的空 think 块覆盖掉
+# 所以这里只留到 assistant\n，交给模型自己走"空 think 块"那条路。
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{- range .Messages }}<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ end }}<|im_start|>assistant
+"""
+
+# 与 rag.model.fallback-num-ctx 一致：RAG prompt 含 3~5 段资料，2048 会静默截断
+PARAMETER num_ctx 4096
+
+# Qwen3.5 官方推荐的「非思考」采样参数
+# （thinking 模式是 temp 0.6 / top_p 0.95 / top_k 20）
+PARAMETER temperature 0.7
+PARAMETER top_p 0.8
+PARAMETER top_k 20
+PARAMETER repeat_penalty 1.05
+
+PARAMETER stop "<|im_end|>"

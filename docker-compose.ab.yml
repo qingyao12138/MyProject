@@ -1,0 +1,6 @@
+# 消融实验专用覆盖：换掉 ENTRYPOINT 才能把 Spring 启动参数真正传进去
+# （镜像的 ENTRYPOINT 是写死的 sh -c，compose 的 command 覆盖会被它当多余参数忽略）
+# 用法：docker compose -f docker-compose.yml -f docker-compose.ab.yml up -d --force-recreate backend
+services:
+  backend:
+    entrypoint: ["sh", "-c", "exec java $$JAVA_OPTS -jar app.jar --rag.summary.enabled=false"]

@@ -1,0 +1,242 @@
+
+
+
+
+
+
+
+
+
+
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<html>
+	<head>
+		<title>教学安排表详细信息</title>
+		<meta http-equiv="pragma" content="no-cache">
+	<meta http-equiv="cache-control" content="no-cache">
+	<meta http-equiv="expires" content="0">    
+		<style type="text/css">
+		    body {text-align: center; }
+
+			#sidebar {display: block; }
+			.button { cursor: pointer; }		
+			thead tr {
+				height: 30px;
+				line-height: 30px;
+				font-size: 14px;
+				font-size: bold;
+				
+			}	
+			thead tr td.kb-content{
+			    background-color: #E5E5E5!important;
+			}
+			#kbDiv table {
+				height: 80%;
+			}
+			.kb-content {
+			    border: 1px solid #E5E5E5!important;
+			}			
+			#theSearchArea {
+			    width: 100%;
+			    border: 1px solid #E5E5E5!important;;
+			    *border: 1px outset #E5E5E5!important;
+			    padding: 5px 0px!important;;
+			    overflow: hidden;
+			}		
+		</style>
+		
+		<style media="print" type="text/css">
+			.Noprint{display:none;}
+			.PageNext{page-break-after: always;}
+		</style> 		
+		<script type="text/javascript">
+		// 定义JS的全局变量
+		_webRootPath = "/";  // value: /KingoJW/
+		_contentPath = "/";  // 冗余定义,同_webRootPath
+		_jsPath = "/js/";
+		_imagesPath = "/images/";
+		_stylePathPrefix = "blue"; // 样式路径表标识，依据用户选择而定 blue, green, purple
+		var dqxn = "2026";
+  	    var dqxq = "0";
+  	    	
+	</script>
+	<!-- 解决弹出"无法打开站点，已终止操作？"消息框问题：<base>设置放在日期控件后面 -->
+	<script type="text/javascript" src="/custom/My97DatePicker/WdatePicker.js"></script>
+    
+	<link rel="stylesheet" href="/css/Form.css" />
+	<link rel="stylesheet" href="/css/FormPlus.css" />
+	<link rel="stylesheet" href="/custom/css/FilePop.css" />
+	<link rel="stylesheet" href="/themes/classical/css/blue/blue_DataTable.css" type="text/css"></link>
+ 	<link rel="stylesheet" href="/custom/skin/blue/ymPrompt.css" type="text/css"></link>
+	<link rel="stylesheet" href="/custom/css/blue/KingoCommon.css" />
+	
+	<script type="text/javascript" src="/js/Window.js"></script>
+	<script type="text/javascript" src="/custom/js/SetRootPath.jsp"></script>
+	<script type="text/javascript" src="/frame/lessonschedule/jwLessonSchedule4User.js?t=37673179265211548888994"></script>
+	<script type="text/javascript" src="/custom/js/jquery.js"></script>
+	<script type="text/javascript" src="/custom/js/jkingo.js"></script>
+	<script type="text/javascript" src="/custom/js/jwutil.js"></script>
+		<object id="LODOP_OB" classid="clsid:2105C259-1E0C-4534-8141-A753534CB4CA"  style="display: none;">
+			<embed id="LODOP_EM" type="application/x-print-lodop" style="display: none;"></embed>
+		</object>
+		<script type="text/javascript">
+			function loadxnxq(){
+			    // 1 初始化 
+	            if (G_USER_TYPE == "STU"){
+		           kutil.loadDropList4Single({selId:"xnxq", cbName: "StMsXnxqDxDesc", initValue:dqxn+"-"+dqxq, selNull:false, callback:xnxqCallBack});
+	            } else {
+                    //document.getElementById("btnPrint").style.display="";
+                    document.getElementById("btnExport").style.display="";
+		           kutil.loadDropList4Single({selId:"xnxq",cbName:"Ms_KBBP_FBXQLLJXAP",initValue:dqxn+","+dqxq, selNull:false, callback:xnxqCallBack});  // 发布课表的学年学期
+	            }
+			}
+
+			function doPrint2() {
+				//document.all.WebBrowser.ExecWB(7,1);
+				window.print();
+			}
+            function doPrint(){
+                var strTaskName = "教学安排表";  // 打印任务名称
+                var intOrient = 2; // 打印方向1-纵向；2-横向
+                var strPageName = "A4"; // 纸张类型A3,A4
+                kutil.preview("frm:frmReport", strTaskName, intOrient, strPageName);
+            }
+            function doExport(){
+                j$("#divTip").html("正在导出教学安排表，请稍候...<img src='" + _webRootPath + "images/loading.gif'></img>");
+                var xnxq=document.getElementById("xnxq").value;
+                document.getElementById("xn").value=xnxq.split(',')[0];
+                document.getElementById("xq_m").value=xnxq.split(',')[1];
+                document.getElementById("hidOption").value="ZMEXP";
+                document.getElementById("inputForm").target="frmReport1";
+                document.getElementById("inputForm").action="../../KB_ExpTeacherSchedualAction.do";
+                document.getElementById("inputForm").submit();
+			}
+            function _callBack(response) {
+                var data = JSON.parse(response); // 响应消息转化为JSON, 由json2.js提供此方法
+                var status = data.status ;
+                var message = data.message ;
+                document.getElementById("hidOption").value="";
+                if (status == "200") {
+                    j$("#divTip").html("导出成功！");
+                    setTimeout(j$("#divTip").html(""), 3000);
+                    downloadFile_new("_data/jskb/"+message,message);
+                    /*
+                    document.getElementById("inputForm").action=_webRootPath+"_data/jskb/"+message;
+                    document.getElementById("inputForm").method="post";
+                    document.getElementById("inputForm").target="frmReport1";
+                    document.getElementById("inputForm").submit();
+                    */
+                }else{
+                    j$("#divTip").html("");
+                    alert(message);
+                }
+            }
+            function downloadFile_new(filename,wjmc){
+                var fileSavePath = filename;
+                //确定实际的文件是否存在？不存在给出提示：【你要下载的文件已经过时或已移除】
+                var url = _webRootPath + "jw/common/validJwComDownloadFile.action?fileSavePath="+kutil.toUTF8(fileSavePath);
+                j$.ajax({
+                    type: "POST",
+                    url: url,
+                    data: null,
+                    dataType: "text",
+                    success: function(data) {
+                        if(data == "1") {
+                            var url =  _webRootPath +  "jw/common/jwComFileDownload.action?name=" + encodeURI(encodeURI(wjmc)) + "&fileSavePath=" + kutil.toUTF8(fileSavePath);
+                            window.location.target = "hidFrm";
+                            window.location.href = url;
+                        } else {
+                            // 无权限或文件不存在提示
+                            ymPrompt.alert('你要下载的文件已经过时或已移除！',300,185,'提示');
+                        }
+                    }
+                })
+            }
+            //检测周次格式是否正确
+			function chkWeekTime(obj){
+				var str=obj.value;
+				if(str!=""){
+				    if(str.indexOf(',')>-1){
+				       var Tstr1=str.split(',');
+				       var Tstr2;
+				       for (i=0;i<=Tstr1.length-1;i++){
+					   if((isNaN(Tstr1[i])) || (Tstr1[i]=="")){
+						  Tstr2=Tstr1[i].split('-');
+  						  for(j=0;j<=Tstr2.length-1;j++){
+							if((isNaN(Tstr2[j]))||(Tstr2[j]=="")||(Tstr2.length>2)||(Tstr2[j]<0)){
+								alert('须录入正确的周次！');
+								obj.value = "";
+								return false;
+							} else {
+								return true;
+							}
+						  }
+					    }
+				      }
+				    }
+				    else if(str.indexOf('-')>-1){
+				        var Tstr1=str.split('-');
+				        for (i=0;i<=Tstr1.length-1;i++){
+				           if((isNaN(Tstr1[i])) && (Tstr1[i]!="")){
+				               alert('须录入正确的周次！');
+								obj.value = "";
+								return false;
+				           }
+				        }
+				    } 
+				    else if(isNaN(str)){
+				        alert('须录入正确的周次！');
+						obj.value = "";
+						return false;
+				    }
+				}
+				
+				return true;
+			}
+		</script>		
+		
+	</head>
+
+	<body onload="loadxnxq()">
+		<div id="thePageArea">
+	    	<form id="inputForm" action="#" method="post">
+				<div id="theOptArea" style="width:100%; margin: 0px auto;" class="Noprint">
+	
+					<div id="divTitle">教学安排表</div>
+					<div id="divTip"></div>
+					<div id="divButton">
+						<input type="hidden" name="xn" id="xn" />
+						<input type="hidden" name="xq_m" id="xq_m" />
+						<input type="hidden" name="hidKey" id="hidKey" />
+						<input type="hidden" name="hidOption" id="hidOption" />
+						<input type="button" class="button" name="btnSearch" id="btnSearch"  value="检索" onclick="doQuery();"/>
+						<input type="button" class="button" name="btnPrint" id="btnPrint" value="打印" onclick="doPrint();" style="display:none"/>
+						<input type="button" class="button" name="btnExport" id="btnExport" value="导出" onclick="doExport()" style="display:none" />
+					</div>
+		
+					<div id="divLine"></div>
+					
+					<div id="theSearchArea">
+			    		<table style="width: 100%; text-align: left;">
+			    			<tr>
+							   <td>
+							    学年学期&ensp;<select id="xnxq" name="xnxq" style="width: 168px; font-size: 12px;"></select>
+								&ensp;周次&ensp;<input type="text" id="weeks" name="weeks" class="input text_left" size="10" style="width:100px;" onblur="chkWeekTime(this)"/>
+								&ensp;说明： 3,5,7-8表示第3,5,7,8周;-15表示从学期开始到第15周;10-表示从第10周开始到学期结束
+								</td>						    			
+			    			</tr>
+			    		</table>
+		    		</div>
+				</div>
+				<div id="theRptArea" style="display: none;">
+					<iframe scrolling="no" id="frmReport" name="frmReport" style="width:100%;height:100%;" src="" frameborder="0"></iframe>
+				</div>
+				<iframe id="frmReport1" name="frmReport1" style="display: none;height:0px"></iframe>
+	    	</form>
+						
+			<!-- 显示查询结果区div -->
+			<div id="result"></div>
+
+		</div>	
+	</body>
+</html>

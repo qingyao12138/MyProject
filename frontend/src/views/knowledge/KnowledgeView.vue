@@ -1,0 +1,468 @@
+<template>
+  <div class="page">
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">Knowledge base</p>
+        <h2 class="head-title">知识库管理</h2>
+        <p class="head-sub">
+          上传的文档需审核通过才会切片向量化，进入问答检索范围。删除文档会同时清理对应向量。
+        </p>
+      </div>
+
+      <div class="panel-actions">
+        <el-upload
+          :show-file-list="false"
+          :before-upload="beforeUpload"
+          :http-request="handleUpload"
+        >
+          <el-button type="primary" :loading="uploading">
+            <el-icon class="btn-icon"><Upload /></el-icon>
+            {{ uploading ? '解析入库中…' : '上传文档' }}
+          </el-button>
+        </el-upload>
+      </div>
+    </header>
+
+    <!-- 处理链路：让人知道文档进去以后发生了什么 -->
+    <ol class="pipeline">
+      <li>
+        <span class="pipeline-no mono">01</span>
+        <div><strong>解析</strong><span>Apache Tika 抽取正文</span></div>
+      </li>
+      <li>
+        <span class="pipeline-no mono">02</span>
+        <div><strong>切片</strong><span>300 字一段，重叠 30 字</span></div>
+      </li>
+      <li>
+        <span class="pipeline-no mono">03</span>
+        <div><strong>审核</strong><span>管理员确认后发布</span></div>
+      </li>
+      <li>
+        <span class="pipeline-no mono">04</span>
+        <div><strong>向量化</strong><span>bge-m3 → pgVector</span></div>
+      </li>
+    </ol>
+
+    <!-- 待补资料：把评价看板的差评归并结果搬到补文档的地方，
+         运营不用在两个页面之间来回切 -->
+    <section v-if="gaps.length" class="panel gap-panel">
+      <div class="panel-head">
+        <span class="panel-title">
+          待补资料
+          <small>{{ gaps.length }} 类问题答不好</small>
+        </span>
+        <div class="gap-actions">
+          <el-button text @click="copyGapList">复制清单</el-button>
+          <router-link to="/answer-feedback" class="gap-link">完整看板</router-link>
+        </div>
+      </div>
+      <p class="gap-hint">
+        来自用户「没帮助」评价的归并结果，次数越多越该优先补资料。补完上传即可进入检索。
+      </p>
+      <ul class="gap-list">
+        <li v-for="gap in gaps.slice(0, 8)" :key="gap.question">
+          <span class="badge">{{ gap.total }}</span>
+          <span class="gap-q">{{ gap.question }}</span>
+          <span class="gap-reason">{{ gap.reasons || '—' }}</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <span class="panel-title">
+          文档列表
+          <small>{{ documentList.length }} files</small>
+        </span>
+        <el-button text class="refresh" @click="fetchDocuments">刷新</el-button>
+      </div>
+
+      <el-table v-if="documentList.length" :data="documentList" v-loading="loading">
+        <el-table-column label="文档" min-width="280">
+          <template #default="{ row }">
+            <div class="doc">
+              <span class="doc-mark">
+                <el-icon :size="15"><Document /></el-icon>
+              </span>
+              <div class="doc-text">
+                <span class="doc-name">{{ row.filename }}</span>
+                <span v-if="row.source" class="doc-source mono">{{ row.source }}</span>
+              </div>
+            </div>
+          </template>
+        </el-table-column>
+
+        <el-table-column prop="uploaderName" label="上传者" width="130">
+          <template #default="{ row }">
+            {{ row.uploaderName || '—' }}
+          </template>
+        </el-table-column>
+
+        <el-table-column label="状态" width="130">
+          <template #default="{ row }">
+            <span class="status">
+              <span class="dot" :class="statusDot(row.status)"></span>
+              {{ row.statusText }}
+            </span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="上传时间" width="180">
+          <template #default="{ row }">
+            <span class="mono time">{{ formatTime(row.createTime) }}</span>
+          </template>
+        </el-table-column>
+
+        <el-table-column label="操作" width="190" align="right">
+          <template #default="{ row }">
+            <div class="row-actions">
+              <el-button
+                v-if="row.status !== 1"
+                type="primary"
+                link
+                @click="handleReview(row.id, 1)"
+              >
+                通过
+              </el-button>
+              <el-button
+                v-if="row.status === 0"
+                link
+                class="warn-link"
+                @click="handleReview(row.id, 2)"
+              >
+                拒绝
+              </el-button>
+              <el-button type="danger" link @click="handleDelete(row.id)">删除</el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div v-else-if="!loading" class="blank">
+        知识库还是空的。上传一份 PDF 或 Word，审核通过后就能被提问检索到。
+      </div>
+    </section>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Upload, Document } from '@element-plus/icons-vue'
+import { getDocumentList, uploadDocument, reviewDocument, deleteDocument } from '../../api/knowledge'
+import { getAnswerFeedbackGaps } from '../../api/feedback'
+
+const loading = ref(false)
+const uploading = ref(false)
+const documentList = ref([])
+const gaps = ref([])
+
+onMounted(() => {
+  fetchDocuments()
+  fetchGaps()
+})
+
+/**
+ * 拉缺口清单。失败不影响主流程——补文档的知识库页就算看不到清单也能正常用。
+ */
+async function fetchGaps() {
+  try {
+    const res = await getAnswerFeedbackGaps()
+    gaps.value = (res.data || []).slice(0, 20)
+  } catch (error) {
+    console.error('获取待补资料清单失败', error)
+  }
+}
+
+/** 复制成可勾选的待办清单，方便贴到会议记录或任务系统里分工 */
+async function copyGapList() {
+  const text = gaps.value
+    .map((gap, i) => `${i + 1}. [${gap.total}次] ${gap.question}${gap.reasons ? '（' + gap.reasons + '）' : ''}`)
+    .join('\n')
+  try {
+    await navigator.clipboard.writeText('待补资料清单（按差评次数排序）\n' + text)
+    ElMessage.success('已复制 ' + gaps.value.length + ' 条')
+  } catch (error) {
+    ElMessage.warning('复制失败，请手动选择文本')
+  }
+}
+
+async function fetchDocuments() {
+  loading.value = true
+  try {
+    const res = await getDocumentList()
+    documentList.value = res.data
+  } catch (error) {
+    console.error('获取文档列表失败', error)
+  } finally {
+    loading.value = false
+  }
+}
+
+function beforeUpload(file) {
+  const allowedTypes = [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'text/plain'
+  ]
+
+  if (!allowedTypes.includes(file.type)) {
+    ElMessage.error('只支持 PDF、Word、Excel、TXT 文件')
+    return false
+  }
+
+  if (file.size > 50 * 1024 * 1024) {
+    ElMessage.error('文件大小不能超过50MB')
+    return false
+  }
+
+  return true
+}
+
+async function handleUpload(options) {
+  uploading.value = true
+  try {
+    await uploadDocument(options.file)
+    ElMessage.success('上传成功，等待审核')
+    fetchDocuments()
+  } catch (error) {
+    console.error('上传失败', error)
+  } finally {
+    uploading.value = false
+  }
+}
+
+async function handleReview(id, status) {
+  const text = status === 1 ? '通过' : '拒绝'
+  try {
+    await ElMessageBox.confirm(`确定要${text}该文档吗？`, '文档审核', {
+      confirmButtonText: text,
+      cancelButtonText: '取消'
+    })
+    await reviewDocument(id, status)
+    ElMessage.success(`已${text}`)
+    fetchDocuments()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('审核失败', error)
+    }
+  }
+}
+
+async function handleDelete(id) {
+  try {
+    await ElMessageBox.confirm(
+      '删除后该文档及其向量都会被清理，问答中将不再引用。此操作不可恢复。',
+      '删除文档',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' }
+    )
+    await deleteDocument(id)
+    ElMessage.success('删除成功')
+    fetchDocuments()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除失败', error)
+    }
+  }
+}
+
+function statusDot(status) {
+  if (status === 0) return 'is-warn'
+  if (status === 1) return 'is-ok'
+  if (status === 2) return 'is-danger'
+  return ''
+}
+
+function formatTime(time) {
+  if (!time) return '—'
+  return new Date(time).toLocaleString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+</script>
+
+<style scoped>
+.btn-icon {
+  margin-right: 4px;
+}
+
+/* 处理链路 */
+.pipeline {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  margin-bottom: 18px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.pipeline li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 13px 16px;
+  background: var(--paper-2);
+}
+
+.pipeline-no {
+  font-size: 10px;
+  color: #b6beb8;
+  letter-spacing: 0.08em;
+  padding-top: 2px;
+}
+
+.pipeline strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pipeline span:not(.pipeline-no) {
+  display: block;
+  margin-top: 1px;
+  font-size: 11px;
+  color: #96a09a;
+}
+
+.refresh {
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.doc {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.doc-mark {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  color: var(--ink-3);
+}
+
+.doc-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.doc-name {
+  font-size: 13.5px;
+  color: var(--ink);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.doc-source {
+  font-size: 10.5px;
+  color: #a3aca6;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  font-size: 12.5px;
+}
+
+.time {
+  color: var(--ink-3);
+  font-size: 11.5px;
+}
+
+.row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.warn-link {
+  color: var(--warn);
+}
+
+@media (max-width: 900px) {
+  .pipeline {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* 待补资料面板 */
+.gap-panel {
+  border-color: rgba(180, 67, 47, 0.25);
+}
+
+.gap-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gap-link {
+  font-size: 12px;
+  color: var(--brand);
+  text-decoration: none;
+}
+
+.gap-link:hover {
+  text-decoration: underline;
+}
+
+.gap-hint {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  color: #8d968f;
+}
+
+.gap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gap-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.gap-q {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.gap-reason {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: #9aa39d;
+}
+</style>

@@ -1,0 +1,241 @@
+# 全栈部署：一条 `docker compose up -d` 起齐容器部分
+#
+#   postgres  pgvector/pg16         5432   向量库
+#   rerank    python + onnxruntime  8010   bge-reranker 神经重排
+#   ocr       python + rapidocr     8011   扫描件文字识别（Tika 抽不出正文时兜底）
+#   backend   Spring Boot 3.5/JDK21 8080   业务后端（镜像自带 JRE，宿主不用装 JDK）
+#   frontend  Nginx + Vue3          5173   前端页面（已反代 /api 到 backend，无跨域）
+#
+# Ollama 不在容器里：它由宿主机单独提供（见文件末尾说明）。
+# 这样 qwen2.5:7b 直接吃物理内存、能用 GPU，不受 Docker Desktop 的 WSL2 内存配额
+# （默认只有宿主机一半）限制；否则 7B 模型会报 "Cannot allocate memory"。
+#
+# 前置条件：宿主机 Ollama 已启动，且 OLLAMA_HOST=0.0.0.0:11434
+# （只监听 127.0.0.1 的话容器连不进来）。tools\docker-deploy.ps1 会帮你检查。
+#
+# 常用命令：
+#   docker compose up -d --build     首次构建并启动
+#   docker compose up -d             之后每次开机
+#   docker compose logs -f backend   看后端日志
+#   docker compose down              停止（数据卷保留）
+#   docker compose down -v           停止并删除数据库数据（危险）
+
+# 项目名沿用改造前的 demo。
+# 原因：postgres 数据躺在命名卷 demo_postgres_data 里，项目名一变
+# compose 就会去找 student_rag_postgres_data（不存在 → 新建空库），
+# 表现是「数据全没了」。固定成 demo，旧卷直接接上，零迁移成本。
+name: demo
+
+services:
+  # ---------------- 向量数据库 ----------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: rag-postgres
+    environment:
+      POSTGRES_DB: student_rag
+      POSTGRES_USER: postgres
+      # 不再给默认值：:? 语法在 .env 没配时直接启动失败，
+      # 避免「以为改了密码、其实还在用 postgres/postgres」
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 设置 POSTGRES_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      # 只绑本机回环：本地 java -jar 调试仍可用，但校园网内其他人连不上 5432。
+      # 原先是 "5432:5432"，等于把整个库（用户表、问答历史）暴露给同网段。
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      # 空库时按文件名顺序执行：先建表，再看有没有备份可恢复
+      - ./database/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+      - ./docker/pg-init/99-restore-dump.sh:/docker-entrypoint-initdb.d/99-restore-dump.sh:ro
+      # 数据库备份放这里，首次启动会自动恢复（没有也不影响，只是空库）
+      - ./migrate_out:/dump:ro
+    healthcheck:
+      # -h 127.0.0.1 强制走 TCP：恢复 dump 期间镜像用的是只听 unix socket 的临时实例，
+      # 不加 -h 会在数据还没恢复完时就误报健康，backend 提前启动会连到空库
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d student_rag"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    restart: unless-stopped
+
+  # ---------------- 重排服务 ----------------
+  rerank:
+    build:
+      context: .
+      dockerfile: docker/rerank.Dockerfile
+    image: student-rag-rerank:latest
+    container_name: rag-rerank
+    environment:
+      RERANK_HOST: 0.0.0.0
+      RERANK_PORT: 8010
+      TZ: Asia/Shanghai
+    ports:
+      # 重排服务无鉴权，只给本机用
+      - "127.0.0.1:8010:8010"
+    volumes:
+      # 模型 279MB，不打进镜像：换模型不必重建镜像
+      - ./models/bge-reranker-base:/models/bge-reranker-base:ro
+    restart: unless-stopped
+
+  # ---------------- 扫描件 OCR ----------------
+  # Tika 只认 PDF 的文字层。红头文件、盖章通知、拍照上传的表格这类扫描件本身没有
+  # 文字层，Tika 抽出来是空的（或只剩页眉页码），但上传接口照样返回成功，
+  # 于是「文档入库了、内容为空、检索永远命中不到」，而且不报错。
+  # 这个服务负责在这种情况下把页面渲染成图再做识别。
+  ocr:
+    build:
+      context: .
+      dockerfile: docker/ocr.Dockerfile
+    image: student-rag-ocr:latest
+    container_name: rag-ocr
+    environment:
+      OCR_HOST: 0.0.0.0
+      OCR_PORT: 8011
+      # 单次最多识别多少页：上传接口是同步的，200 页的扫描件能跑十分钟
+      OCR_MAX_PAGES: 50
+      # 150 时小号仿宋开始丢笔画，300 耗时翻倍而准确率没明显提升
+      OCR_DPI: 200
+      TZ: Asia/Shanghai
+    ports:
+      # OCR 服务无鉴权，只给本机用
+      - "127.0.0.1:8011:8011"
+    # 模型随 rapidocr 包分发（约 15MB），不像重排那样要从宿主机挂模型目录
+    restart: unless-stopped
+
+  # ---------------- 后端 ----------------
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: student-rag-backend:latest
+    container_name: rag-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rerank:
+        condition: service_healthy
+      ocr:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Shanghai
+      # JWT 签名密钥：必须由 .env 注入，源码里的默认值是公开的（在 Git 历史里），
+      # 用它等于把 admin 令牌的签发权发给所有人。启动日志会 WARN 提示没注入。
+      # 生成：openssl rand -hex 32
+      JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-do-not-use-in-production-0123456789}
+      # 容器内全部走服务名/宿主别名，覆盖 application.yml 里的 localhost。
+      # 用 SPRING_APPLICATION_JSON 而不是一串 RAG_XXX 环境变量：
+      # 嵌套键（rag.hybrid.rerank.model-url）转环境变量名的规则容易写错，JSON 一目了然。
+      #
+      # host.docker.internal 是 Docker Desktop 内置的宿主别名，容器里能直接用它
+      # 访问宿主机上的 Ollama（11434）。Linux 上靠下面 extra_hosts 补上。
+      SPRING_APPLICATION_JSON: |
+        {
+          "spring": {
+            "datasource": {
+              "url": "jdbc:postgresql://postgres:5432/student_rag",
+              "username": "postgres",
+              "password": "${POSTGRES_PASSWORD}"
+            },
+            "ai": {
+              "model": { "chat": "${CHAT_PROVIDER:-ollama}" },
+              "ollama": { "base-url": "http://host.docker.internal:11434" },
+              "openai": {
+                "base-url": "${LLM_BASE_URL:-https://api.deepseek.com}",
+                "api-key": "${LLM_API_KEY:-sk-placeholder}",
+                "chat": {
+                  "completions-path": "/chat/completions",
+                  "options": { "model": "${LLM_MODEL:-deepseek-chat}" }
+                }
+              }
+            }
+          },
+          "rag": {
+            "bootstrap": { "enabled": false },
+            "top-k": ${TOP_K:-3},
+            "window": { "parent-enabled": ${PARENT_ENABLED:-true} },
+            "hybrid": {
+              "rerank": { "model-url": "http://rerank:8010/rerank" }
+            },
+            "ocr": { "url": "http://ocr:8011/ocr" },
+            "table-query": {
+              "reader-url": "jdbc:postgresql://postgres:5432/student_rag",
+              "reader-username": "rag_reader",
+              "reader-password": "${RAG_READER_PASSWORD}"
+            },
+            "model": {
+              "fallback-base-url": "http://host.docker.internal:11434",
+              "fallback-model": "${FALLBACK_MODEL:-qwen2.5:7b}",
+              "call-timeout-ms": ${CHAT_TIMEOUT_MS:-120000},
+              "local-first": ${LOCAL_FIRST:-true},
+              "think-level": "${THINK_LEVEL:-low}",
+              "think-timeout-ms": ${THINK_TIMEOUT_MS:-150000}
+            }
+          }
+        }
+    ports:
+      # 后端只绑本机。要局域网演示时临时改成 "8080:8080"，
+      # 但记得同时把前端与数据库继续留在回环上
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./logs:/app/logs
+    # Linux 上让 host.docker.internal 可用；Docker Desktop for Windows/Mac 已内置
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # JRE 镜像里没有 curl，用 bash 的 /dev/tcp 探端口
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+  # ---------------- 前端 ----------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # 相对路径：浏览器请求同源的 /api，由 nginx 反代，无跨域、SSE 也不会被拦
+        VITE_API_BASE: /api
+    image: student-rag-frontend:latest
+    container_name: rag-frontend
+    depends_on:
+      - backend
+    ports:
+      # 沿用 5173，答辩演示的地址和以前一致；80 也开一份，方便直接 localhost 访问。
+      # 都绑回环：同网段的人打不开你的系统，也拿不到未鉴权的接口。
+      # 需要手机或另一台电脑演示时，临时改成 "5173:80" 即可。
+      - "127.0.0.1:5173:80"
+      - "127.0.0.1:80:80"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    # 固定卷名，沿用改造前 `docker compose up` 建出的 demo_postgres_data。
+    # 不固定的话，项目名一变（demo → student-rag）就会挂到一个空卷上，
+    # 表现是「数据全没了」，其实只是换了卷。
+    name: demo_postgres_data
+
+# ---------------------------------------------------------------------------
+# 关于 Ollama（宿主机提供，不在本文件里）
+#
+# 为什么不容器化：
+#   1. 7B 模型要 5GB 左右常驻内存，Docker Desktop 的 WSL2 默认只分到宿主机一半
+#      （16GB 机器 → 7.4GB），叠上 PG + 后端 + 重排就装不下，报 Cannot allocate memory；
+#   2. 容器里用 GPU 需要 nvidia-container-toolkit，Windows 上还要额外配置，
+#      而宿主机 Ollama 装上就能用；
+#   3. 模型文件 5.5GB 本来就在宿主机 ollama_data\models 下，容器挂载只是多绕一层。
+#
+# 宿主机需要做的三件事（只做一次）：
+#   1) 装 Ollama：https://ollama.com/download（已装则跳过）
+#   2) 设置用户环境变量，让容器能访问：
+#        OLLAMA_HOST   = 0.0.0.0:11434
+#        OLLAMA_MODELS = <项目路径>\ollama_data\models
+#   3) 启动 Ollama（托盘图标，或命令行 ollama serve），确认 ollama list 有
+#        bge-m3 与 qwen2.5:7b
+#
+# 验证宿主 Ollama 对容器可见：
+#   docker compose exec backend sh -c "wget -qO- http://host.docker.internal:11434/api/tags"
+# ---------------------------------------------------------------------------

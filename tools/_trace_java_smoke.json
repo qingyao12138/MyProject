@@ -1,0 +1,106 @@
+[ {
+  "qid" : "C003",
+  "question" : "图书馆借书最多能借多久？",
+  "doc_id" : 3,
+  "doc_name" : "图书馆借阅规则.pdf",
+  "lost_at" : null,
+  "verdict" : "命中（同一文档）第 2 名",
+  "hit" : true,
+  "cost_ms" : 2631,
+  "notes" : [ "时效收敛：同族 3 条，族内最新年份 null，目标保留；族内留下 图书馆借阅规则.pdf", "时效收敛：同族 1 条，族内最新年份 null，目标保留；族内留下 图书馆借阅规则.pdf" ],
+  "stages" : [ {
+    "stage" : "1.向量召回",
+    "present" : true,
+    "rank" : 2,
+    "size" : 40,
+    "blocks" : 3,
+    "detail" : null
+  }, {
+    "stage" : "2.关键词召回",
+    "present" : true,
+    "rank" : 42,
+    "size" : 60,
+    "blocks" : 2,
+    "detail" : null
+  }, {
+    "stage" : "3.两路并集",
+    "present" : true,
+    "rank" : 2,
+    "size" : 90,
+    "blocks" : 3,
+    "detail" : null
+  }, {
+    "stage" : "4.RRF融合",
+    "present" : true,
+    "rank" : 4,
+    "size" : 90,
+    "blocks" : 3,
+    "detail" : null
+  }, {
+    "stage" : "5.特征重排",
+    "present" : true,
+    "rank" : 2,
+    "size" : 90,
+    "blocks" : 3,
+    "detail" : null
+  }, {
+    "stage" : "6.候选池时效折叠",
+    "present" : true,
+    "rank" : 4,
+    "size" : 72,
+    "blocks" : 2,
+    "detail" : null
+  }, {
+    "stage" : "7.标题去重+截断",
+    "present" : true,
+    "rank" : 3,
+    "size" : 16,
+    "blocks" : 1,
+    "detail" : null
+  }, {
+    "stage" : "8.神经重排",
+    "present" : true,
+    "rank" : 2,
+    "size" : 16,
+    "blocks" : 1,
+    "detail" : null
+  }, {
+    "stage" : "9.最终截断",
+    "present" : true,
+    "rank" : 2,
+    "size" : 5,
+    "blocks" : 1,
+    "detail" : null
+  } ],
+  "final" : [ {
+    "rank" : 1,
+    "documentId" : 10,
+    "documentName" : "学生服务指南.txt",
+    "vectorScore" : 0.754,
+    "rerankScore" : 0.995
+  }, {
+    "rank" : 2,
+    "documentId" : 3,
+    "documentName" : "图书馆借阅规则.pdf",
+    "vectorScore" : 0.74,
+    "rerankScore" : 0.979
+  }, {
+    "rank" : 3,
+    "documentId" : 1048,
+    "documentName" : "咸阳师范学院2022年纸质图书采购项目招标公告_1095.txt",
+    "vectorScore" : 0.637,
+    "rerankScore" : 0.381
+  }, {
+    "rank" : 4,
+    "documentId" : 2934,
+    "documentName" : "咸阳师范学院2019年部门决算公开说明.pdf",
+    "vectorScore" : 0.626,
+    "rerankScore" : 0.294
+  }, {
+    "rank" : 5,
+    "documentId" : 17007,
+    "documentName" : "教育科学学院2017-2018学年度第一学期第8-9周学生工作安排_12571.txt",
+    "vectorScore" : 0.0,
+    "rerankScore" : 0.022
+  } ]
+} ]
