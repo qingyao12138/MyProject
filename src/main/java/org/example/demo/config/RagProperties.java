@@ -19,10 +19,9 @@ public class RagProperties {
      */
     private int topK = 5;
 
-    /**
-     * 最高向量相似度低于该值时判定为知识库未覆盖，直接拒答
-     */
-    private double minSimilarity = 0.45;
+    // 原 minSimilarity（0.45）已移除：bge-m3 对任何中文问句都给 0.55~0.78，
+    // 这个阈值在自己的数据分布上永远触发不了，属于死配置。
+    // 拒答判据统一走「召回为空」+ 重排分（见 RagServiceImpl#isLowConfidence）。
 
     private Hybrid hybrid = new Hybrid();
 

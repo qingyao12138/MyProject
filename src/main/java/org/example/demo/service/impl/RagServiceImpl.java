@@ -301,11 +301,12 @@ public class RagServiceImpl implements RagService {
         // 任何一步不满足返回 null，主流程照旧——SQL 是增强不是依赖
         String tableResult = tableQueryService.queryForContext(question, sources);
 
-        // 向量分低于阈值、且关键词也没覆盖住，才判定为知识库未覆盖
-        // 后者是为了兜住「一卡通」这类字形明确但语义向量偏低的专有名词
-        boolean refused = retrieval.chunks().isEmpty()
-                || (retrieval.topVectorScore() < ragProperties.getMinSimilarity()
-                && retrieval.topCoverage() < ragProperties.getHybrid().getKeywordBypassCoverage());
+        // 拒答只看「有没有召回」，不再看向量分阈值。
+        // 原条件 topVectorScore < minSimilarity(0.45) 是一段永远不会成立的死代码：
+        // bge-m3 对任何中文问句都给 0.55~0.78，最低值也高于 0.45。
+        // 真正能区分「有没有答案」的是交叉编码重排分（见 isLowConfidence），
+        // 保留一个永远不触发的阈值只会让配置和注释自相矛盾。
+        boolean refused = retrieval.chunks().isEmpty();
 
         // 问的是「我」的事、且长期记忆里有据可依时，不该回一句「知识库没有」。
         // 这类问题本来就不在文档里，答案在用户自己身上。
@@ -608,10 +609,6 @@ public class RagServiceImpl implements RagService {
         if (result.chunks().isEmpty()) {
             return true;
         }
-        if (result.topVectorScore() < ragProperties.getMinSimilarity()
-                && result.topCoverage() < ragProperties.getHybrid().getKeywordBypassCoverage()) {
-            return true;
-        }
         double best = result.chunks().stream()
                 .limit(3)
                 .map(RetrievedChunk::getRerankScore)
@@ -845,7 +842,9 @@ public class RagServiceImpl implements RagService {
             SourceVO source = new SourceVO();
             source.setDocumentId(chunk.getDocumentId());
             source.setChunkId(chunk.getChunkId());
-            source.setPageNum(chunk.getPageNum());
+            // 刻意不设置页码：解析器从未产出真实页码，库里 10 万个分块的 page_num 全是
+            // 入库时写死的 1。传给前端只会让每条引用都显示「第 1 页」，比不显示更糟。
+            // 等解析器支持按页切块后，这里恢复 source.setPageNum(chunk.getPageNum()) 即可。
             source.setContent(truncate(chunk.getContent(), ragProperties.getWindow().getMaxChars()));
             source.setSimilarity(round(chunk.getVectorScore()));
             source.setKeywordScore(round(chunk.getKeywordScore()));

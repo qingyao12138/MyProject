@@ -81,3 +81,6 @@ tools_py_backup_*.zip
 # Python 缓存
 __pycache__/
 *.pyc
+
+# Maven/jacoco 在 Windows 下未解析变量时产生的字面量目录
+${env.TEMP}/

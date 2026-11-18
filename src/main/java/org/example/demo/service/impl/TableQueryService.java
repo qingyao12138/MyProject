@@ -5,6 +5,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.example.demo.service.ModelGateway;
+import org.example.demo.util.SqlSafetyValidator;
 import org.example.demo.vo.SourceVO;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.annotation.Value;
@@ -17,7 +18,6 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -70,27 +70,6 @@ public class TableQueryService {
      * 结果行的单元格长度上限：表格单元格偶有整段简介，注入 prompt 前截断
      */
     private static final int CELL_LIMIT = 60;
-
-    /**
-     * 禁止出现的关键字/模式。用正则而不是 contains：
-     * {@code contains("do ")} 会被 "document " 误伤，也挡不住 "union" 这类词边界问题。
-     */
-    private static final Pattern[] FORBIDDEN_PATTERNS = {
-            Pattern.compile("--"),
-            Pattern.compile("/\\*"),
-            Pattern.compile("\\b(insert|update|delete|drop|alter|create|grant|revoke|copy|truncate"
-                    + "|vacuum|merge|call|execute|prepare|deallocate|analyze|comment|security|into)\\b"),
-            Pattern.compile("\\b(pg_[a-z_]+|lo_[a-z_]+|dblink|current_setting|set_config|pg_sleep)\\b"),
-            Pattern.compile("\\b(union|intersect|except)\\b"),
-            Pattern.compile("\\bjoin\\b"),
-            Pattern.compile("\""),
-            Pattern.compile("\\$\\$"),
-    };
-
-    private static final Pattern FROM = Pattern.compile("\\bfrom\\b");
-
-    /** FROM 之后的第一个标识符（表名或函数名，允许 schema.table 形式） */
-    private static final Pattern TABLE_REF = Pattern.compile("^([a-z_][\\w.]*)");
 
     private final ModelGateway modelGateway;
 
@@ -300,91 +279,11 @@ public class TableQueryService {
             // 剥掉模型自作主张加的 markdown 围栏
             Matcher fence = Pattern.compile("```(?:sql)?\\s*(.*?)```", Pattern.DOTALL).matcher(output);
             String candidate = fence.find() ? fence.group(1) : output;
-            return validate(candidate.trim());
+            return SqlSafetyValidator.validate(candidate.trim());
         } catch (Exception e) {
             log.warn("NL2SQL 生成失败：{}", e.getMessage());
             return null;
         }
-    }
-
-    /**
-     * 语句结构校验。
-     * <p>
-     * 与旧版的区别：旧版只检查「整条 SQL 里出现过 document_tables 这个子串」，
-     * 于是 {@code select 'document_tables' as t, username, password from users}
-     * 能全部通过。现在检查的是<b>每一个 FROM 后面的表引用</b>是否在白名单内。
-     */
-    private String validate(String sql) {
-        if (sql == null || sql.isBlank()) {
-            return null;
-        }
-        String trimmed = sql.trim();
-        String oneLine = trimmed.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
-
-        // 只允许结尾一个分号，去掉后若仍含分号即为多语句
-        if (oneLine.endsWith(";")) {
-            oneLine = oneLine.substring(0, oneLine.length() - 1).trim();
-            trimmed = trimmed.substring(0, trimmed.length() - 1).trim();
-        }
-
-        if (!(oneLine.startsWith("select ") || oneLine.startsWith("with "))) {
-            reject("非 SELECT/CTE", oneLine);
-            return null;
-        }
-        if (oneLine.contains(";")) {
-            reject("多语句", oneLine);
-            return null;
-        }
-        for (Pattern pattern : FORBIDDEN_PATTERNS) {
-            if (pattern.matcher(oneLine).find()) {
-                reject("命中禁止模式 " + pattern.pattern(), oneLine);
-                return null;
-            }
-        }
-        if (!onlyDocumentTables(oneLine)) {
-            reject("FROM 子句出现白名单外的表", oneLine);
-            return null;
-        }
-        return trimmed;
-    }
-
-    /**
-     * 遍历所有 FROM（包括子查询/CTE 里的），每个表引用都必须在白名单内。
-     * <p>
-     * 只检查第一个 FROM 是不够的：{@code where id in (select id from users)}
-     * 的第一个 FROM 是 document_tables，第二个才是真正泄露数据的那个。
-     */
-    private boolean onlyDocumentTables(String oneLine) {
-        Matcher matcher = FROM.matcher(oneLine);
-        boolean sawFrom = false;
-        while (matcher.find()) {
-            sawFrom = true;
-            String tail = oneLine.substring(matcher.end()).trim();
-            String table = firstIdentifier(tail);
-
-            // LATERAL 只是修饰符，真正的来源是它后面的函数
-            if ("lateral".equals(table)) {
-                tail = tail.substring(tail.indexOf("lateral") + "lateral".length()).trim();
-                table = firstIdentifier(tail);
-            }
-
-            if (table == null) {
-                return false;
-            }
-            if (!"document_tables".equals(table) && !table.startsWith("jsonb_array_elements")) {
-                return false;
-            }
-        }
-        return sawFrom;
-    }
-
-    private String firstIdentifier(String text) {
-        Matcher matcher = TABLE_REF.matcher(text);
-        return matcher.find() ? matcher.group(1) : null;
-    }
-
-    private void reject(String reason, String sql) {
-        log.warn("NL2SQL 拒绝执行（{}）：{}", reason, sql);
     }
 
     /**
