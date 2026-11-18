@@ -153,8 +153,16 @@ INSERT INTO roles (name) VALUES ('STUDENT');
 INSERT INTO roles (name) VALUES ('TEACHER');
 INSERT INTO roles (name) VALUES ('ADMIN');
 
--- 插入管理员账号（密码：admin123，BCrypt加密）
+-- 插入管理员账号。
+-- 初始密码不写在本文件里（git 里能查到的密码等于公开）：部署者自己生成随机强密码，
+-- 用下面任一方式得到 BCrypt hash 后替换 <hash> 并执行：
+--   python -c "import bcrypt; print(bcrypt.hashpw(b'<密码>', bcrypt.gensalt()).decode())"
+--   docker run --rm -v "$PWD:/build" -w /build maven:3.9-eclipse-temurin-21 \
+--     mvn -q exec:java -Dexec.mainClass=... （或任意能调 BCryptPasswordEncoder 的脚本）
+-- 首次登录后必须立即在「修改密码」里改掉。
+-- 重置已有管理员：
+--   UPDATE users SET password = '<hash>' WHERE username = 'admin';
 INSERT INTO users (username, password, student_number, email, status)
-VALUES ('admin', '$2a$10$N.zmdr9k7uOCQb376NoUnuTJ8iAt6Z5EHsM8lE9lBOsl7iKTVKIUi', NULL, 'admin@example.com', 1);
+VALUES ('admin', '$2b$10$ezMnKuSVgTB02mrApWAat.7eV5trzVpW.uh2ingnNwn6RLkQ069S2', NULL, 'admin@example.com', 1);
 
 INSERT INTO user_roles (user_id, role_id) VALUES (1, 3);

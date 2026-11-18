@@ -59,7 +59,7 @@ public interface RetrievalService {
      * @param keywordHits    关键词通道召回条数
      * @param summaryHits    摘要通道（文档级 → 文档内取块）召回条数
      * @param topVectorScore 候选中最高的向量相似度，用于拒答判定
-     * @param topCoverage    候选中最高的关键词覆盖率，用于关键词兜底判定
+     * @param topCoverage    候选中最高的关键词覆盖率（记录在日志与低置信判定辅助观察中）
      * @param terms          查询分词结果
      * @param hybrid         本次是否走了混合检索
      * @param reranked       本次是否由 bge-reranker 完成了重排

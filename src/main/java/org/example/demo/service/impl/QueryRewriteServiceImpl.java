@@ -61,14 +61,11 @@ public class QueryRewriteServiceImpl implements QueryRewriteService {
 
     private final RagProperties properties;
 
-    /**
-     * 改写专用线程。单线程即可：只有在首轮低置信时才用得上，并发压力很小
-     */
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "query-rewrite");
-        thread.setDaemon(true);
-        return thread;
-    });
+    // 虚拟线程而不是单线程执行器：调用方 future.get(4s) 超时后 cancel(true)，
+    // 但 HttpURLConnection 的阻塞读不响应中断，单线程执行器的唯一 worker 会被
+    // 挂起任务堵死、后续任务全部排队。虚拟线程一任务一线程，挂起只占自己。
+    private final ExecutorService worker =
+            Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("query-rewrite-", 0).factory());
 
     @Override
     public List<String> variants(String question, List<ChatHistory> priorTurns) {
@@ -87,7 +84,7 @@ public class QueryRewriteServiceImpl implements QueryRewriteService {
         try {
             List<String> result = future.get(config.getTimeoutMs(), TimeUnit.MILLISECONDS);
             if (!result.isEmpty()) {
-                log.info("查询改写：{} → {}", question, result);
+                log.debug("查询改写：{} → {}", question, result);
             }
             return result;
         } catch (Exception e) {

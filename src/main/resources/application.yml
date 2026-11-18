@@ -143,8 +143,8 @@ rag:
     rrf-k: 60
     weight-vector: 1.0
     weight-keyword: 1.0
-    # 向量分低于阈值但关键词覆盖率高于该值时放行，避免专有名词被误拒
-    keyword-bypass-coverage: 0.85
+    # 原 keyword-bypass-coverage: 0.85 已删除：它的前提（向量分低于阈值时放行）
+    # 随 min-similarity 一起移除，字段本身全项目零引用。
     # 标题信号：拿查询词去匹配文档标题（文件名），补上「正文里不写自己名字」的那一批资料。
     # 学院官网的《城市管理专业介绍》正文从「培养目标：本专业培养……」开始，
     # 全文没有「马克思主义学院」六个字，向量与关键词两路都召不回来。
@@ -312,12 +312,15 @@ rag:
     min-chars: 500
     # 第二条判据：每页平均字数。防「带页码书签的扫描件」总字数过线但正文为空
     min-chars-per-page: 60
-    max-pages: 50
-  # 本地依赖自举：DemoApplication 启动时自动把数据库 / Ollama / 重排服务带起来，
-  # 不用再按文档敲三条命令。只对本机地址生效（连远程库或远程 ollama 时自动跳过），
-  # 不想用就设 enabled: false（或用 --rag.bootstrap.enabled=false 临时关）。
+    # 原 max-pages: 50 已删除：RagProperties 里的字段全项目零引用（死配置），
+    # OCR 实际按文档页数全量处理。加页数上限需要动解析器，见手册已知局限。
+  # 本地依赖自举：DemoApplication 启动时自动把数据库 / Ollama / 重排服务带起来。
+  # 默认关闭——它会在容器 refresh 前 spawn 出 docker compose / ollama serve / npm run dev，
+  # 启动可阻塞数分钟、子进程与 JVM 生命周期绑死，作为「系统」不可部署。
+  # 一键演示时显式开启：--rag.bootstrap.enabled=true
+  # 只对本机地址生效（连远程库或远程 ollama 时自动跳过）。
   bootstrap:
-    enabled: true
+    enabled: false
     postgres:
       enabled: true
       # 与 docker-compose.yml 的 container_name 一致

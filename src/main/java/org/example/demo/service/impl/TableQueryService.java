@@ -24,15 +24,15 @@ import java.util.regex.Pattern;
 
 /**
  * 表格 NL2SQL：聚合类问题（多少、统计、平均、排名）不再让模型对着截断的上下文「点数」，
- * 而是从检索命中的文档里取结构化表格（document_tables），让模型生成 SQL 对全量行精确计算。
+ * 而是从检索命中的文档里取结构化表格（document_tables_public 视图），让模型生成 SQL 对全量行精确计算。
  * <p>
  * <b>安全模型（三层，缺一不可）：</b>
  * <ol>
  *   <li><b>数据库权限兜底</b>：执行模型 SQL 的连接用 rag_reader 账号，只被授予
- *       {@code document_tables} 的 SELECT。这是唯一在执行期强制生效的一层——
+ *       {@code document_tables_public} 视图的 SELECT（只含已审核文档）。这是唯一在执行期强制生效的一层——
  *       前两层都是字符串/语法检查，理论上都可能被绕过。</li>
  *   <li><b>语句结构校验</b>：必须以 SELECT/with 开头、只允许一条、所有 FROM 后的表引用
- *       必须是 document_tables 或 jsonb_array_elements，禁止 JOIN/UNION/子查询跨表、
+ *       必须是 document_tables_public 或 jsonb_array_elements，禁止 JOIN/UNION/子查询跨表、
  *       禁止注释与双引号标识符、禁止 pg_* / lo_* 等系统函数。</li>
  *   <li><b>执行期约束</b>：连接 setReadOnly、语句级 5 秒超时、结果最多 30 行 8 列。</li>
  * </ol>
@@ -76,7 +76,7 @@ public class TableQueryService {
     /** 主数据源：仅用于读取表元数据（固定 SQL，无注入面） */
     private final DataSource dataSource;
 
-    /** 只读连接池：执行模型生成的 SQL，账号权限只有 document_tables SELECT */
+    /** 只读连接池：执行模型生成的 SQL，账号权限只有 document_tables_public 视图 SELECT */
     private final HikariDataSource readerDataSource;
 
     public TableQueryService(
@@ -88,18 +88,28 @@ public class TableQueryService {
         this.modelGateway = modelGateway;
         this.dataSource = dataSource;
 
-        HikariConfig config = new HikariConfig();
-        config.setPoolName("nl2sql-reader");
-        config.setJdbcUrl(readerUrl);
-        config.setUsername(readerUsername);
-        config.setPassword(readerPassword);
-        // NL2SQL 只在统计类问题触发，并发极低，两条连接足够
-        config.setMaximumPoolSize(2);
-        config.setMinimumIdle(1);
-        config.setConnectionTimeout(5000);
-        // 连接级只读：与账号权限叠加，任何写操作都会失败
-        config.setReadOnly(true);
-        this.readerDataSource = new HikariDataSource(config);
+        HikariDataSource pool = null;
+        try {
+            HikariConfig config = new HikariConfig();
+            config.setPoolName("nl2sql-reader");
+            config.setJdbcUrl(readerUrl);
+            config.setUsername(readerUsername);
+            config.setPassword(readerPassword);
+            // NL2SQL 只在统计类问题触发，并发极低，两条连接足够
+            config.setMaximumPoolSize(2);
+            config.setMinimumIdle(1);
+            config.setConnectionTimeout(5000);
+            // 连接级只读：与账号权限叠加，任何写操作都会失败
+            config.setReadOnly(true);
+            // 关键：懒初始化。默认值 1 会在构造期就连库，rag_reader 还没建号时
+            // 抛 PoolInitializationException → Bean 创建失败 → 整个后端起不来。
+            // NL2SQL 是增强不是依赖（见类注释），账号缺失只能降级，不能炸启动。
+            config.setInitializationFailTimeout(-1);
+            pool = new HikariDataSource(config);
+        } catch (Exception e) {
+            log.warn("NL2SQL 只读连接池创建失败，表格查询将不可用（问答主流程不受影响）：{}", e.getMessage());
+        }
+        this.readerDataSource = pool;
     }
 
     @PreDestroy
@@ -244,7 +254,7 @@ public class TableQueryService {
         String prompt = """
                 你是 SQL 生成器。根据问题和表结构，写一条 PostgreSQL 查询语句。
 
-                数据只有一张物理表 document_tables，结构固定：
+                数据只有一张物理表 document_tables_public，结构固定：
                 - id：表编号（下面给出了候选表的 id）
                 - rows：jsonb 二维数组，第 1 个元素对应第 1 列
                 - row_count：数据行数
@@ -258,7 +268,7 @@ public class TableQueryService {
                 用户问题：%s
 
                 要求：
-                1. 只生成一条查询语句（SELECT 或 WITH ... SELECT），只允许查 document_tables，禁止任何写操作
+                1. 只生成一条查询语句（SELECT 或 WITH ... SELECT），只允许查 document_tables_public，禁止任何写操作
                 2. 计数用 COUNT(*)，去重计数用 COUNT(DISTINCT ...)，求和用 SUM((...)::numeric)
                 3. 数值列做 SUM/AVG 前必须转 ::numeric；单元格值可能带空格，比较时用 trim()
                 4. 名称/分类列的值常与问法不完全一致（如问「人工智能」实际值是「人工智能创意设计微专业」），
@@ -266,7 +276,7 @@ public class TableQueryService {
                 5. 合并单元格展开后同名只出现在首行，需要时可按行序向前填充（窗口函数 max(...) over (...)）
                 6. 聚合查询不需要 LIMIT；列清单查询加 LIMIT 50
                 7. 只输出 SQL 本身，不要解释，不要 markdown 代码块标记
-                8. 展开数组只用逗号写法：FROM document_tables, jsonb_array_elements(rows) AS r
+                8. 展开数组只用逗号写法：FROM document_tables_public, jsonb_array_elements(rows) AS r
                    不要写 JOIN、LATERAL、UNION 或子查询——这些会被安全校验拒绝
                 """.formatted(schema, question);
 
@@ -290,6 +300,11 @@ public class TableQueryService {
      * 只读连接 + 语句级超时执行，结果截断。
      */
     private QueryResult execute(String sql) {
+        // 连接池创建失败（账号未建、密码未配）时置 null：NL2SQL 整体降级，
+        // 问答回退 RAG 上下文——这就是类注释里「SQL 是增强不是依赖」的落地
+        if (readerDataSource == null) {
+            return null;
+        }
         try (Connection conn = readerDataSource.getConnection()) {
             // 双保险：池配置已设 readOnly，这里再显式设一次，避免池实现差异
             conn.setReadOnly(true);

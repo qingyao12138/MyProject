@@ -34,6 +34,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -57,6 +59,9 @@ public class HybridRetrievalServiceImpl implements RetrievalService {
      * 词频饱和系数，出现 1 次得 0.67，2 次 0.8，避免个别词重复堆叠刷分
      */
     private static final double TF_SATURATION = 0.5;
+
+    /** 并行召回的等待上限：正常 embedding 是百毫秒级，30 秒已是很坏情况的余量 */
+    private static final int RECALL_TIMEOUT_SECONDS = 30;
 
     /**
      * 判断相邻词共现时允许的字数间隔
@@ -1024,11 +1029,19 @@ public class HybridRetrievalServiceImpl implements RetrievalService {
     }
 
     /**
-     * 等待并行召回的一段结果，并把受检异常转成运行时异常
+     * 等待并行召回的一段结果，并把受检异常转成运行时异常。
+     * <p>
+     * 超时上限 30 秒：向量召回依赖 embedding HTTP 调用，而 Spring AI 的 Ollama 客户端
+     * 没有配置读超时——Ollama 一旦挂起（模型加载卡死、WSL 内存抖动，手册里记过的真实故障），
+     * {@code future.get()} 无超时会把 Tomcat 工作线程无限期钉住。
+     * 30 秒足够覆盖正常 embedding（百毫秒级）+ 加载慢的情况，又不至于无限等。
      */
     private static <T> T join(CompletableFuture<T> future) {
         try {
-            return future.get();
+            return future.get(RECALL_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            throw new IllegalStateException("召回超时（" + RECALL_TIMEOUT_SECONDS + "s），请稍后重试");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("召回被中断", e);

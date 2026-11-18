@@ -64,14 +64,11 @@ public class UserMemoryServiceImpl implements UserMemoryService {
     private final RagProperties ragProperties;
     private final ModelGateway modelGateway;
 
-    /**
-     * 抽取是旁路动作，单线程串行排队即可，避免和问答抢 GPU
-     */
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "user-memory-extractor");
-        thread.setDaemon(true);
-        return thread;
-    });
+    // 虚拟线程而不是单线程执行器：调用方 future.get(4s) 超时后 cancel(true)，
+    // 但 HttpURLConnection 的阻塞读不响应中断，单线程执行器的唯一 worker 会被
+    // 挂起任务堵死、后续任务全部排队。虚拟线程一任务一线程，挂起只占自己。
+    private final ExecutorService worker =
+            Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("user-memory-extractor-", 0).factory());
 
     @Override
     public List<UserMemory> list(Long userId) {
@@ -100,7 +97,9 @@ public class UserMemoryServiceImpl implements UserMemoryService {
         memory.setHitCount(0);
         try {
             userMemoryMapper.insert(memory);
-            log.info("新增用户记忆 userId={} kind={} content={}", userId, memory.getKind(), memory.getContent());
+            // 用户记忆内容（含学号等个人信息）降为 DEBUG：INFO 级会让用户原话全量进日志，
+        // 等于把「SQL 日志泄露用户提问」换成「业务日志泄露用户隐私」
+        log.debug("新增用户记忆 userId={} kind={} content={}", userId, memory.getKind(), memory.getContent());
             return memory;
         } catch (DuplicateKeyException e) {
             // 并发写入同一句话，按幂等处理

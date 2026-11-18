@@ -87,5 +87,18 @@ public interface RagService {
          * 异常
          */
         void onError(Throwable error);
+
+        /**
+         * 调用方是否已取消（用户点了「停止生成」或断开了 SSE）。
+         * <p>
+         * 之前这个信号只让 {@code send()} 静默跳过，模型流订阅没人取消——
+         * 9B 模型把答案生成完、半截答案照样落库、还触发记忆抽取，
+         * GPU 白烧几十秒且用户每分钟能挂 20 个生成任务在队列上。
+         * 实现方返回 true 后，流会在下一个增量到达时被 dispose，
+         * 生成被中断、不落库、不进缓存、不抽记忆。
+         */
+        default boolean isCancelled() {
+            return false;
+        }
     }
 }

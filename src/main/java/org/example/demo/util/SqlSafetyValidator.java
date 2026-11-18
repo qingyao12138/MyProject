@@ -60,8 +60,8 @@ public final class SqlSafetyValidator {
      * 校验并返回可执行的 SQL；不合法返回 null。
      * <p>
      * 合法的定义：单条 SELECT / WITH...SELECT；所有 FROM 后的表引用都在白名单内
-     * （document_tables、jsonb_array_elements、lateral）；不含写操作、系统函数、注释、
-     * 双引号标识符与多语句。
+     * （document_tables_public、jsonb_array_elements、lateral）；不含写操作、系统函数、
+     * 注释、双引号标识符与多语句。
      */
     public static String validate(String sql) {
         if (sql == null || sql.isBlank()) {
@@ -157,7 +157,9 @@ public final class SqlSafetyValidator {
     }
 
     private static boolean allowedSource(String table, Set<String> ctes) {
-        return "document_tables".equals(table)
+        // 白名单是 document_tables_public（只含已审核文档的视图），不是底层表：
+        // 待审核/已驳回文档的表格在 SQL 路径上同样不可见，审批流两条路径一致
+        return "document_tables_public".equals(table)
                 || table.startsWith("jsonb_array_elements")
                 || ctes.contains(table);
     }

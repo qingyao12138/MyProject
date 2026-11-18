@@ -112,10 +112,8 @@ public class RagProperties {
          */
         private int minCharsPerPage = 60;
 
-        /**
-         * 单次最多接收多少页（服务端也会截断，这里只用于日志提示）
-         */
-        private int maxPages = 50;
+        // 原 maxPages（50）已移除：全项目零引用的死配置——OCR 实际按文档页数全量处理，
+        // 这条上限从来没有生效过。加真正的页数上限需要动解析器与 ocr 服务的协议。
     }
 
     @Data
@@ -354,10 +352,9 @@ public class RagProperties {
 
         private Title title = new Title();
 
-        /**
-         * 向量分低于阈值但关键词几乎全部命中时是否放行，避免专有名词类问题被误拒
-         */
-        private double keywordBypassCoverage = 0.85;
+        // 原 keywordBypassCoverage（0.85）已移除：它依赖的「向量分低于阈值」判据
+        // 随 min-similarity 一起删掉了（向量分 0.55~0.78 与答案有无无关），
+        // 全项目对它的 getter 零引用，属于跟着死配置一起埋葬的孤儿字段。
 
         private Rerank rerank = new Rerank();
     }

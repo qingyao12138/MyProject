@@ -151,6 +151,16 @@ public class ChatController {
                         closed.set(true);
                         emitter.complete();
                     }
+
+                    /**
+                     * 用户点「停止生成」或关掉页面时 closed 会置位：
+                     * 服务端据此 dispose 模型流，生成被真正中断（之前只跳过 send，
+                     * 模型还在白烧 GPU，半截答案也会照常落库）。
+                     */
+                    @Override
+                    public boolean isCancelled() {
+                        return closed.get();
+                    }
                 });
         } finally {
             // 档位在 askStream 的方法体里已经被读成局部变量，这里清掉只是为了

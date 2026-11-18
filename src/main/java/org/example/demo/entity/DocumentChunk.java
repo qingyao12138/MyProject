@@ -1,6 +1,7 @@
 package org.example.demo.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
@@ -18,6 +19,15 @@ public class DocumentChunk {
 
     private Integer pageNum;
 
+    /**
+     * 分块向量，1024 维（约 4KB/行）。
+     * <p>
+     * {@code select = false}：查询时不返回这一列。向量召回走 Mapper 里的 SQL、
+     * 写入走显式 set 后的 updateById，都不经过实体的默认 SELECT；
+     * 而 attachFullText 这类「读整篇文档拼原文」的场景一旦把 4KB 向量一起读回来，
+     * 一个 500 块的长文档就是 2MB 的无谓传输。
+     */
+    @TableField(select = false)
     private String embedding;
 
     /**

@@ -20,7 +20,13 @@ public class FeedbackController {
     @PostMapping("/submit")
     public Result<Void> submitFeedback(@RequestBody Feedback feedback, Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
+        // 防 mass assignment：直接绑实体时，客户端可以顺手塞进来
+        // id（覆盖别人的反馈）、status（自己标「已处理」）、createTime（伪造时间）。
+        // 服务端逐个清掉，只留用户真正能写的 question/type
+        feedback.setId(null);
         feedback.setUserId(userId);
+        feedback.setStatus(0);
+        feedback.setCreateTime(null);
         feedbackService.submitFeedback(feedback);
         return Result.success();
     }

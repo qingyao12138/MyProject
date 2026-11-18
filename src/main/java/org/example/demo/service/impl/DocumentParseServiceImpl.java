@@ -68,6 +68,13 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
     private static final int MIN_CHUNK_SIZE = 40;
 
     /**
+     * Excel 单 sheet 的行数上限。30MB 的 xlsx 展开后可以是上百万行，
+     * 全部读进内存再整表序列化成单个 jsonb INSERT，一次上传就能 OOM。
+     * 真实校园表格最多几千行，2 万已是极宽的余量。
+     */
+    private static final int EXCEL_MAX_ROWS = 20000;
+
+    /**
      * 章节标题，如「第一章 奖学金申请」「第二节 申请流程」
      */
     private static final Pattern CHAPTER_PATTERN = Pattern.compile(
@@ -183,7 +190,16 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
                     sb.append("第").append(i + 1).append("章 ").append(sheet.getSheetName()).append('\n');
                 }
                 List<List<String>> tableRows = new ArrayList<>();
+                // 行数上限：30MB 的 xlsx 可以展开出上百万行，全部读进内存再整表序列化成
+                // 单个 jsonb INSERT，一次上传就能 OOM / 拖垮数据库。2 万行远大于任何
+                // 真实校园表格（最多的招生计划也不过几千行），到了就截断并提示。
+                int rowsInSheet = 0;
+                boolean truncated = false;
                 for (Row row : sheet) {
+                    if (++rowsInSheet > EXCEL_MAX_ROWS) {
+                        truncated = true;
+                        break;
+                    }
                     int last = lastNonBlankCell(row, formatter, evaluator);
                     if (last < 0) {
                         continue;
@@ -208,6 +224,11 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
                         sb.append(cell).append('|');
                     }
                     sb.append('\n');
+                }
+                if (truncated) {
+                    sb.append("\n（表格超过 ").append(EXCEL_MAX_ROWS)
+                            .append(" 行，已截断：这份文件更像数据集而不是知识资料）");
+                    log.warn("Excel 行数超过 {} 行已截断：{}", EXCEL_MAX_ROWS, sheet.getSheetName());
                 }
                 StructuredTable table = toStructuredTable(sheet.getSheetName(), tableRows);
                 if (table != null) {

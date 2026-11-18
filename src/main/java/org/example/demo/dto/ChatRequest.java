@@ -1,5 +1,7 @@
 package org.example.demo.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -27,13 +29,19 @@ public class ChatRequest {
     private String retrievalMode;
 
     /**
-     * 元数据过滤：发布年份下界（含）。null 表示不限
+     * 元数据过滤：发布年份下界（含）。null 表示不限。
+     * 上下界都必须限制在合理区间：yearTo+1 拼 SQL 开区间时 Integer.MAX_VALUE 会
+     * 溢出成负数年份，999999 会变成非法日期字面量导致 ::date 转换异常。
      */
+    @Min(value = 1990, message = "年份下限不早于 1990")
+    @Max(value = 2100, message = "年份上限不晚于 2100")
     private Integer yearFrom;
 
     /**
      * 元数据过滤：发布年份上界（含）。null 表示不限
      */
+    @Min(value = 1990, message = "年份下限不早于 1990")
+    @Max(value = 2100, message = "年份上限不晚于 2100")
     private Integer yearTo;
 
     /**

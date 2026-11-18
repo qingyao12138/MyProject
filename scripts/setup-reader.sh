@@ -60,10 +60,20 @@ END
 REVOKE ALL ON SCHEMA public FROM rag_reader;
 GRANT USAGE ON SCHEMA public TO rag_reader;
 
--- 唯一被授权的表。users / chat_history / documents / document_chunks 一律不授
-GRANT SELECT ON document_tables TO rag_reader;
+-- 关键：授权的不是 document_tables 本身，而是只含「已审核文档」的视图。
+-- 表级授权的问题是：上传时表格就写进库（status=0 待审核），驳回的文档表格也留着——
+-- 直接授表等于任何学生都能通过提示注入读到还没审核、甚至被驳回的全部结构化数据。
+-- 视图把「审批后才能被看到」的产品语义在 SQL 路径上同样执行。
+-- （PG 视图默认以 owner 权限执行，rag_reader 不需要底层表权限。）
+CREATE OR REPLACE VIEW document_tables_public AS
+SELECT t.id, t.document_id, t.sheet_name, t.columns, t.rows, t.row_count
+FROM document_tables t
+JOIN documents d ON d.id = t.document_id AND d.status = 1 AND d.deleted = 0;
+
+GRANT SELECT ON document_tables_public TO rag_reader;
 
 -- 保险：即使有人误执行了全库授权，这里也会撤销
+REVOKE ALL ON document_tables FROM rag_reader;
 REVOKE ALL ON users FROM rag_reader;
 REVOKE ALL ON chat_history FROM rag_reader;
 REVOKE ALL ON documents FROM rag_reader;
@@ -78,4 +88,5 @@ docker exec "$CONTAINER" psql -U "$DB_USER" -d "$DB" -tAc \
    GROUP BY grantee, table_name;"
 
 echo
-echo "完成。rag_reader 只能 SELECT document_tables；其他表一律拒绝（permission denied）。"
+echo "完成。rag_reader 只能 SELECT document_tables_public（仅已审核文档）；"
+echo "其他表一律拒绝（permission denied），待审核/已驳回文档的表格也读不到。"

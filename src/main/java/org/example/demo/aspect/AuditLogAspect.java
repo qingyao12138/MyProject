@@ -184,7 +184,14 @@ public class AuditLogAspect {
         }
     }
 
-    /** 取真实来源 IP：经过 Nginx 后 remoteAddr 是容器网关，X-Forwarded-For 第一段才是客户端 */
+    /**
+     * 取真实来源 IP。
+     * <p>
+     * 与 {@link org.example.demo.config.ApiRateLimitFilter#clientIp} 同一套规则：
+     * 只有 remoteAddr 是内网地址（nginx 容器 / Docker 网关）时才信任 X-Forwarded-For。
+     * 审计日志里如果无条件信任这个头，客户端可以随手写一个假 IP——
+     * 「操作可追溯」就退化成「操作可伪造」。
+     */
     private String currentIp() {
         ServletRequestAttributes attrs =
                 (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
@@ -192,11 +199,41 @@ public class AuditLogAspect {
             return null;
         }
         HttpServletRequest request = attrs.getRequest();
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (StringUtils.hasText(forwarded)) {
-            return forwarded.split(",")[0].trim();
+        String remote = request.getRemoteAddr();
+        if (isPrivateAddress(remote)) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (StringUtils.hasText(forwarded)) {
+                return forwarded.split(",")[0].trim();
+            }
         }
-        return request.getRemoteAddr();
+        return remote;
+    }
+
+    /**
+     * 内网地址判定，与 ApiRateLimitFilter 保持一致。
+     * 172 段必须按第二段精确判：172.2.x.x 是公网地址，startsWith 糊过去等于允许伪造。
+     */
+    private boolean isPrivateAddress(String address) {
+        if (address == null) {
+            return false;
+        }
+        if (address.startsWith("127.") || address.startsWith("10.")
+                || address.startsWith("192.168.")
+                || "0:0:0:0:0:0:0:1".equals(address) || "::1".equals(address)) {
+            return true;
+        }
+        if (address.startsWith("172.")) {
+            String[] parts = address.split("\\.");
+            if (parts.length > 1) {
+                try {
+                    int second = Integer.parseInt(parts[1]);
+                    return second >= 16 && second <= 31;
+                } catch (NumberFormatException ignored) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 
     private String truncate(String text, int max) {

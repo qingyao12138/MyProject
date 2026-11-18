@@ -43,6 +43,10 @@ public class KnowledgeController {
     @AuditLog(module = "KNOWLEDGE", action = "审核文档")
     @PutMapping("/review/{id}")
     public Result<Void> reviewDocument(@PathVariable Long id, @RequestParam Integer status) {
+        // 不校验的话传 99 会把文档置成未知状态并清空向量，且不再出现在任何列表里
+        if (status == null || (status != 0 && status != 1 && status != 2)) {
+            return Result.error(400, "status 只允许 0（待审核）/1（发布）/2（下架）");
+        }
         knowledgeService.reviewDocument(id, status);
         return Result.success();
     }

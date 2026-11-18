@@ -122,7 +122,9 @@ services:
       # JWT 签名密钥：必须由 .env 注入，源码里的默认值是公开的（在 Git 历史里），
       # 用它等于把 admin 令牌的签发权发给所有人。启动日志会 WARN 提示没注入。
       # 生成：openssl rand -hex 32
-      JWT_SECRET: ${JWT_SECRET:-dev-only-insecure-secret-do-not-use-in-production-0123456789}
+      # 与 POSTGRES_PASSWORD 同一待遇：缺失时直接启动失败（fail-closed）。
+      # 原来的回落值就是源码里能查到的字符串，等于谁都能伪造 admin 令牌
+      JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET}
       # 容器内全部走服务名/宿主别名，覆盖 application.yml 里的 localhost。
       # 用 SPRING_APPLICATION_JSON 而不是一串 RAG_XXX 环境变量：
       # 嵌套键（rag.hybrid.rerank.model-url）转环境变量名的规则容易写错，JSON 一目了然。
@@ -161,7 +163,7 @@ services:
             "table-query": {
               "reader-url": "jdbc:postgresql://postgres:5432/student_rag",
               "reader-username": "rag_reader",
-              "reader-password": "${RAG_READER_PASSWORD}"
+              "reader-password": "${RAG_READER_PASSWORD:?请在 .env 设置 RAG_READER_PASSWORD（scripts/setup-reader.sh）}"
             },
             "model": {
               "fallback-base-url": "http://host.docker.internal:11434",
