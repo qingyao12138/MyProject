@@ -334,15 +334,17 @@ public class RagServiceImpl implements RagService {
         // 这类问题本来就不在文档里，答案在用户自己身上。
         boolean memoryAnswerable = refused && !memories.isEmpty() && question.contains("我");
 
-        log.info("检索完成，模式：{}，词项：{}，命中 {} 块，向量分 {}，覆盖率 {}，拒答：{}，记忆兜底：{}，耗时 {}ms",
+        // 词项不写 INFO：它是用户提问切出来的词，能还原出「这个人在问什么」
+        //（比如检索词里出现"补考""处分"这类敏感关注点）。排查需要时开 DEBUG。
+        log.info("检索完成，模式：{}，命中 {} 块，向量分 {}，覆盖率 {}，拒答：{}，记忆兜底：{}，耗时 {}ms",
                 modeName(retrieval),
-                retrieval.terms(),
                 retrieval.chunks().size(),
                 String.format("%.3f", retrieval.topVectorScore()),
                 String.format("%.3f", retrieval.topCoverage()),
                 refused && !memoryAnswerable,
                 memoryAnswerable,
                 retrieval.costMs());
+        log.debug("检索词项（含用户关注点，勿开 INFO）：{}", retrieval.terms());
 
         if (refused && !memoryAnswerable) {
             return new Prepared(sid, question, Collections.emptyList(), null, true,

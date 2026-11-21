@@ -1,5 +1,7 @@
 package org.example.demo.service.impl;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PreDestroy;
@@ -70,6 +72,9 @@ public class TableQueryService {
      * 结果行的单元格长度上限：表格单元格偶有整段简介，注入 prompt 前截断
      */
     private static final int CELL_LIMIT = 60;
+
+    /** 解析 document_tables.rows / columns 的 jsonb 文本 */
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private final ModelGateway modelGateway;
 
@@ -213,24 +218,35 @@ public class TableQueryService {
     }
 
     /**
-     * jsonb 列文本 → 二维字符串数组。存进去时是 [["a","b"],...]，手动解析避免引入额外依赖。
+     * jsonb 列文本 → 二维字符串数组。
+     * <p>
+     * 用 Jackson 而不是手写正则：旧实现 {@code \[(.*?)\]} 遇到单元格文本里含 {@code ]}
+     * 就会提前截断，行列整体错位——生成的 SQL 查错列，聚合答案错而且不报错。
+     * 数字/布尔值统一转字符串，与入库时的 String 化保持一致。
      */
     private List<List<String>> parseRows(String json) {
-        List<List<String>> rows = new ArrayList<>();
         if (json == null || json.isBlank()) {
-            return rows;
+            return List.of();
         }
-        Matcher array = Pattern.compile("\\[(.*?)\\]").matcher(json);
-        while (array.find()) {
-            List<String> cells = new ArrayList<>();
-            Matcher cell = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(array.group(1));
-            while (cell.find()) {
-                // 反转义 JSON 字符串里最常见的两种转义
-                cells.add(cell.group(1).replace("\\\"", "\"").replace("\\\\", "\\"));
+        try {
+            List<List<Object>> raw = JSON.readValue(json, new TypeReference<>() {
+            });
+            List<List<String>> rows = new ArrayList<>(raw.size());
+            for (List<Object> row : raw) {
+                if (row == null) {
+                    continue;
+                }
+                List<String> cells = new ArrayList<>(row.size());
+                for (Object cell : row) {
+                    cells.add(cell == null ? "" : String.valueOf(cell));
+                }
+                rows.add(cells);
             }
-            rows.add(cells);
+            return rows;
+        } catch (Exception e) {
+            log.warn("表格 jsonb 解析失败，按空表处理：{}", e.getMessage());
+            return List.of();
         }
-        return rows;
     }
 
     /**

@@ -102,6 +102,19 @@ public class GlobalExceptionHandler {
         return Result.error(403, "没有权限访问");
     }
 
+    /**
+     * 上传超限：413，而不是落到通用异常分支变成 500。
+     * Spring 的 multipart 上限与 nginx 的 client_max_body_size 都是 30MB，
+     * 正常情况 nginx 先拦；直连后端时由这里兜底。
+     */
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
+    public Result<Void> handleMaxUploadSize(
+            org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        log.warn("上传文件超过大小限制：{}", e.getMessage());
+        return Result.error(413, "文件超过 30MB 上限，请压缩后重试");
+    }
+
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public Result<Void> handleException(Exception e) {
