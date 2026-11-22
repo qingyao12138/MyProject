@@ -90,3 +90,6 @@ tools/student_data_summary.html
 student_data_summary.html
 # 去重备份（8MB 文档片段），分析中间产物，不入库
 tools/_dedup_chunks_backup.csv
+
+# 学籍/成绩/考试渲染产物（从 student_data 渲染而来，含个人信息）
+tools/_rendered/
