@@ -1,6 +1,7 @@
 package org.example.demo.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -292,14 +293,21 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     }
 
     @Override
-    public List<DocumentVO> getDocumentList() {
-        List<Document> documents = documentMapper.selectList(
-                new LambdaQueryWrapper<Document>().orderByDesc(Document::getCreateTime)
-        );
+    public Page<DocumentVO> getDocumentList(int page, int size, String keyword, Integer status) {
+        int pageNo = Math.max(1, page);
+        int pageSize = Math.min(100, Math.max(1, size));
 
-        // 查询上传者名称
+        LambdaQueryWrapper<Document> wrapper = new LambdaQueryWrapper<Document>()
+                .eq(status != null, Document::getStatus, status)
+                .like(org.springframework.util.StringUtils.hasText(keyword), Document::getFilename, keyword)
+                .orderByDesc(Document::getCreateTime);
+        Page<Document> result = documentMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
+        List<Document> documents = result.getRecords();
+
+        // 查询上传者名称（只查当前页涉及的那几个，不再全表 distinct）
         List<Long> uploaderIds = documents.stream()
                 .map(Document::getUploaderId)
+                .filter(java.util.Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
 
@@ -311,7 +319,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         }
 
         Map<Long, String> finalUploaderNameMap = uploaderNameMap;
-        return documents.stream().map(doc -> {
+        List<DocumentVO> records = documents.stream().map(doc -> {
             DocumentVO vo = new DocumentVO();
             vo.setId(doc.getId());
             vo.setFilename(doc.getFilename());
@@ -322,6 +330,10 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             vo.setPublishedAt(doc.getPublishedAt());
             return vo;
         }).collect(Collectors.toList());
+
+        Page<DocumentVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
+        voPage.setRecords(records);
+        return voPage;
     }
 
     @Override

@@ -84,3 +84,9 @@ __pycache__/
 
 # Maven/jacoco 在 Windows 下未解析变量时产生的字面量目录
 ${env.TEMP}/
+
+# 个人信息：这份汇总页含身份证/手机号/成绩，只能留在 student_data/（已忽略）
+tools/student_data_summary.html
+student_data_summary.html
+# 去重备份（8MB 文档片段），分析中间产物，不入库
+tools/_dedup_chunks_backup.csv

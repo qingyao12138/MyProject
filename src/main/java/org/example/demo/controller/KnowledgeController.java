@@ -1,5 +1,6 @@
 package org.example.demo.controller;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.example.demo.annotation.AuditLog;
 import org.example.demo.common.Result;
@@ -35,9 +36,12 @@ public class KnowledgeController {
     }
 
     @GetMapping("/documents")
-    public Result<List<DocumentVO>> getDocumentList() {
-        List<DocumentVO> list = knowledgeService.getDocumentList();
-        return Result.success(list);
+    public Result<Page<DocumentVO>> getDocumentList(
+            @RequestParam(defaultValue = "1") Integer page,
+            @RequestParam(defaultValue = "20") Integer size,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer status) {
+        return Result.success(knowledgeService.getDocumentList(page, size, keyword, status));
     }
 
     @AuditLog(module = "KNOWLEDGE", action = "审核文档")

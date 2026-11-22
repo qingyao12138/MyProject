@@ -8,8 +8,8 @@ export function uploadDocument(file) {
   })
 }
 
-export function getDocumentList() {
-  return request.get('/knowledge/documents')
+export function getDocumentList(params) {
+  return request.get('/knowledge/documents', { params })
 }
 
 export function reviewDocument(id, status) {

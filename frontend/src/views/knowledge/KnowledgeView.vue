@@ -27,11 +27,11 @@
     <ol class="pipeline">
       <li>
         <span class="pipeline-no mono">01</span>
-        <div><strong>解析</strong><span>Apache Tika 抽取正文</span></div>
+        <div><strong>解析</strong><span>按格式分流：PDF 用 PDFBox（表格走 tabula）、Excel 用 POI、扫描件走 OCR，其余交给 Tika</span></div>
       </li>
       <li>
         <span class="pipeline-no mono">02</span>
-        <div><strong>切片</strong><span>300 字一段，重叠 30 字</span></div>
+        <div><strong>切片</strong><span>按条文结构切，单块不超过 400 字，不设重叠</span></div>
       </li>
       <li>
         <span class="pipeline-no mono">03</span>
@@ -72,7 +72,7 @@
       <div class="panel-head">
         <span class="panel-title">
           文档列表
-          <small>{{ documentList.length }} files</small>
+          <small>{{ total }} files</small>
         </span>
         <el-button text class="refresh" @click="fetchDocuments">刷新</el-button>
       </div>
@@ -138,6 +138,16 @@
         </el-table-column>
       </el-table>
 
+      <div v-if="total > pageSize" class="pager">
+        <el-pagination
+          layout="prev, pager, next, total"
+          :total="total"
+          :page-size="pageSize"
+          :current-page="currentPage"
+          @current-change="handlePageChange"
+        />
+      </div>
+
       <div v-else-if="!loading" class="blank">
         知识库还是空的。上传一份 PDF 或 Word，审核通过后就能被提问检索到。
       </div>
@@ -156,6 +166,10 @@ const loading = ref(false)
 const uploading = ref(false)
 const documentList = ref([])
 const gaps = ref([])
+// 文档列表分页：库里有 2 万篇，原来一次全量返回，打开管理页要白屏十几秒
+const total = ref(0)
+const currentPage = ref(1)
+const pageSize = ref(20)
 
 onMounted(() => {
   fetchDocuments()
@@ -190,13 +204,24 @@ async function copyGapList() {
 async function fetchDocuments() {
   loading.value = true
   try {
-    const res = await getDocumentList()
-    documentList.value = res.data
+    const res = await getDocumentList({ page: currentPage.value, size: pageSize.value })
+    documentList.value = res.data?.records || []
+    total.value = res.data?.total || 0
+    // 删掉当前页最后一条后，回退一页，避免停在空白页
+    if (documentList.value.length === 0 && currentPage.value > 1) {
+      currentPage.value -= 1
+      await fetchDocuments()
+    }
   } catch (error) {
     console.error('获取文档列表失败', error)
   } finally {
     loading.value = false
   }
+}
+
+function handlePageChange(page) {
+  currentPage.value = page
+  fetchDocuments()
 }
 
 function beforeUpload(file) {

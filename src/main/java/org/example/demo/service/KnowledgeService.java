@@ -1,5 +1,6 @@
 package org.example.demo.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.example.demo.entity.Document;
 import org.example.demo.vo.DocumentVO;
 import org.springframework.web.multipart.MultipartFile;
@@ -17,9 +18,15 @@ public interface KnowledgeService {
     void uploadDocument(MultipartFile file, Long uploaderId, String source);
 
     /**
-     * 获取文档列表
+     * 分页获取文档列表。
+     * <p>
+     * 库里 2 万篇文档，原实现一次 selectList 全量返回（约 4~6MB JSON），
+     * 前端 el-table 再渲染 2 万行 DOM——打开管理页就白屏十几秒。
+     *
+     * @param status  按审核状态过滤，null 表示全部
+     * @param keyword 按文件名模糊搜索，空表示不过滤
      */
-    List<DocumentVO> getDocumentList();
+    Page<DocumentVO> getDocumentList(int page, int size, String keyword, Integer status);
 
     /**
      * 审核文档

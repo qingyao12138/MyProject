@@ -30,8 +30,14 @@ public class IntentServiceImpl implements IntentService {
 
     private static final Pattern PUNCTUATION = Pattern.compile("[\\s，。！？、；：,.!?;:~～\\-]");
 
+    /**
+     * 能力问句。只收「整句在问系统自己」的说法，并且都带「你」字——
+     * 原来的「怎么用」「使用说明」「能做什么」「能干什么」是纯业务高频词：
+     * 「图书馆自助借还机怎么用」「校园卡能做什么」「教务系统使用说明」
+     * 全部会被判成寒暄，直接回一段自我介绍，根本不进检索。
+     */
     private static final List<String> CAPABILITY = List.of(
-            "你是谁", "你能做什么", "你会什么", "能干什么", "能做什么", "怎么用", "使用说明", "自我介绍");
+            "你是谁", "你叫什么", "你能做什么", "你会什么", "你能干什么", "自我介绍");
 
     private static final List<String> GREETINGS = List.of(
             "你好", "您好", "你们好", "hi", "hello", "嗨", "哈喽", "早上好", "上午好", "下午好", "晚上好", "在吗", "在么", "有人吗");
@@ -116,8 +122,10 @@ public class IntentServiceImpl implements IntentService {
      * 只按关键词包含判断会把「你好，补办校园卡要多少钱」误判成打招呼。
      */
     private IntentRoute matchChitchat(String text) {
+        // 与问候/致谢/告别同一套守卫：能力问句基本是整句，去掉命中词后只允许少量语气词。
+        // 这条守卫原来只对后三支生效，独独漏了能力问句——结果「XX 怎么用」全被吃掉。
         String capability = firstContains(text, CAPABILITY);
-        if (capability != null) {
+        if (capability != null && residualLength(text, capability) <= 6) {
             return IntentRoute.chitchat("询问系统能力「" + capability + "」", REPLY_CAPABILITY);
         }
 
