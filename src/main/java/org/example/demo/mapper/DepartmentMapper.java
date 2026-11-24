@@ -41,4 +41,13 @@ public interface DepartmentMapper extends BaseMapper<Department> {
             LIMIT 1
             """)
     String selectAdminName(@Param("departmentId") Long departmentId);
+
+    /** 部门管理员账号数量（一部门可多个，前端展示「等 N 个」） */
+    @Select("""
+            SELECT count(*) FROM users u
+            INNER JOIN user_roles ur ON ur.user_id = u.id
+            INNER JOIN roles r ON r.id = ur.role_id AND r.name = 'DEPT_ADMIN'
+            WHERE u.department_id = #{departmentId} AND u.deleted = 0 AND u.status = 1
+            """)
+    Long countAdmins(@Param("departmentId") Long departmentId);
 }

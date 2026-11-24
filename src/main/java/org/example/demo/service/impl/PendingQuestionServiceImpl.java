@@ -1,5 +1,6 @@
 package org.example.demo.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -113,10 +114,26 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
         Long answeredDeptId = pending.getChosenDepartmentId();
         if (answeredDeptId == null && "DEPT_ADMIN".equals(role)) {
             answeredDeptId = departmentId;
-            pending.setChosenDepartmentId(departmentId);
         }
 
-        // 回答入知识库：问+答拼成一段完整文本，走与普通文档同一套
+        // 先「抢占」再入库：条件更新 WHERE status = 0 是并发下唯一的仲裁点——
+        // 两个部门管理员同时点回答时，数据库只会让一个 UPDATE 命中（affected=1），
+        // 另一个拿到 0 直接失败。不能用「先查 status 再 updateById」：
+        // 两个事务的检查都可能通过，后写的会把先答的内容覆盖掉。
+        int affected = pendingQuestionMapper.update(null,
+                new LambdaUpdateWrapper<PendingQuestion>()
+                        .eq(PendingQuestion::getId, id)
+                        .eq(PendingQuestion::getStatus, 0)
+                        .set(PendingQuestion::getAnswer, answer)
+                        .set(PendingQuestion::getAnsweredBy, userId)
+                        .set(PendingQuestion::getAnsweredAt, LocalDateTime.now())
+                        .set(PendingQuestion::getStatus, 1)
+                        .set(PendingQuestion::getChosenDepartmentId, answeredDeptId));
+        if (affected == 0) {
+            throw new IllegalArgumentException("该问题已被其他管理员抢先回答，请刷新列表");
+        }
+
+        // 抢到之后才入知识库：问+答拼成一段完整文本，走与普通文档同一套
         // 切分→父块→向量化→摘要管线。学生下次问同样的问题，问题部分与
         // 查询高相似，直接命中这段答疑。
         String deptName = departmentName(answeredDeptId);
@@ -131,12 +148,11 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
         Long documentId = knowledgeService.ingestTextDocument(
                 filename, text, userId, answeredDeptId);
 
-        pending.setAnswer(answer);
-        pending.setAnsweredBy(userId);
-        pending.setAnsweredAt(LocalDateTime.now());
-        pending.setStatus(1);
-        pending.setDocumentId(documentId);
-        pendingQuestionMapper.updateById(pending);
+        // 回写入库文档号（失败也不回滚抢占——回答已成立，文档号是溯源辅助信息）
+        pendingQuestionMapper.update(null,
+                new LambdaUpdateWrapper<PendingQuestion>()
+                        .eq(PendingQuestion::getId, id)
+                        .set(PendingQuestion::getDocumentId, documentId));
 
         log.info("待解答问题已回答并入库：id={}，回答人={}，文档ID={}", id, userId, documentId);
         return documentId;

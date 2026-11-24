@@ -131,7 +131,10 @@ onMounted(fetchList)
       </el-table-column>
       <el-table-column label="管理员账号" min-width="160">
         <template #default="{ row }">
-          <span v-if="row.adminName" class="mono">{{ row.adminName }}</span>
+          <template v-if="row.adminName">
+            <span class="mono">{{ row.adminName }}</span>
+            <span v-if="row.adminCount > 1" class="more">等 {{ row.adminCount }} 个</span>
+          </template>
           <el-tag v-else type="warning" size="small">未创建</el-tag>
         </template>
       </el-table-column>
@@ -146,8 +149,8 @@ onMounted(fetchList)
       </el-table-column>
       <el-table-column label="操作" width="220" fixed="right">
         <template #default="{ row }">
-          <el-button v-if="!row.adminName" size="small" type="primary" plain
-                     @click="openCreateAdmin(row)">建管理员</el-button>
+          <el-button size="small" :type="row.adminName ? 'default' : 'primary'" plain
+                     @click="openCreateAdmin(row)">{{ row.adminName ? '加账号' : '建管理员' }}</el-button>
           <el-button size="small" @click="openEdit(row)">编辑</el-button>
           <el-button size="small" type="danger" plain @click="removeDept(row)">删除</el-button>
         </template>
@@ -172,8 +175,8 @@ onMounted(fetchList)
 
     <el-dialog v-model="adminDialog" title="创建部门管理员" width="440px">
       <p class="tip" style="margin-bottom:12px">
-        为「{{ adminForm.deptName }}」创建专用账号（一部门一个）。密码用后转交部门，
-        建议对方登录后自行修改。
+        为「{{ adminForm.deptName }}」创建专用账号。一个部门可以有多个账号（多人轮值时
+        每人一个，审计日志能区分操作人）。密码用后转交部门，建议对方登录后自行修改。
       </p>
       <el-form label-width="70px">
         <el-form-item label="账号" required>
@@ -199,4 +202,5 @@ onMounted(fetchList)
 .tip { margin: 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
 .dept-table { border-radius: 10px; }
 .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
+.more { margin-left: 6px; font-size: 11.5px; color: var(--el-text-color-secondary); }
 </style>

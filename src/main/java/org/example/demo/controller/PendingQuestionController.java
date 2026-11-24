@@ -8,9 +8,9 @@ import org.example.demo.dto.AnswerQuestionRequest;
 import org.example.demo.dto.SubmitQuestionRequest;
 import org.example.demo.service.DepartmentService;
 import org.example.demo.service.PendingQuestionService;
+import org.example.demo.util.AuthUtils;
 import org.example.demo.vo.PendingQuestionVO;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -84,29 +84,10 @@ public class PendingQuestionController {
     }
 
     private Long userId(Authentication authentication) {
-        return (Long) authentication.getPrincipal();
+        return AuthUtils.userId(authentication);
     }
 
     private String roleOf(Authentication authentication) {
-        if (authentication == null) {
-            return "STUDENT";
-        }
-        for (GrantedAuthority authority : authentication.getAuthorities()) {
-            String name = authority.getAuthority();
-            if (name.startsWith("ROLE_")) {
-                String role = name.substring(5);
-                // ADMIN 优先级最高：一个账号理论上只有一个角色，
-                // 但守卫放到第一位能避免未来多角色账号的出现顺序问题
-                if ("ADMIN".equals(role)) {
-                    return "ADMIN";
-                }
-            }
-        }
-        for (GrantedAuthority authority : authentication.getAuthorities()) {
-            if ("ROLE_DEPT_ADMIN".equals(authority.getAuthority())) {
-                return "DEPT_ADMIN";
-            }
-        }
-        return "STUDENT";
+        return AuthUtils.roleOf(authentication);
     }
 }

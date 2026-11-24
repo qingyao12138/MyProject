@@ -212,6 +212,28 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         log.info("文档上传完成，文档ID：{}，分块数：{}", document.getId(), chunks.size());
     }
 
+    /**
+     * 文档操作权限：ADMIN 不限；DEPT_ADMIN 只能操作本部门上传的文档。
+     * <p>
+     * 为什么必须在 Service 层再校验一遍：SecurityConfig 只放行到「接口 URL」级别
+     * （/api/knowledge/** 对两种管理角色都开放），若不校验资源归属，任何部门管理员
+     * 都能删除/下架其他部门的文档乃至全校 2 万篇官网语料。接口能进 ≠ 资源能动。
+     * <p>
+     * 历史爬取文档的 department_id 为 NULL——部门管理员一律无权操作，归超管管。
+     */
+    private void requireDocumentPermission(Document document, Long operatorId, String role) {
+        if ("ADMIN".equals(role)) {
+            return;
+        }
+        if (!"DEPT_ADMIN".equals(role)) {
+            throw new IllegalArgumentException("无权操作文档");
+        }
+        Long deptId = operatorId == null ? null : userMapper.selectById(operatorId).getDepartmentId();
+        if (deptId == null || !deptId.equals(document.getDepartmentId())) {
+            throw new IllegalArgumentException("只能操作本部门上传的文档");
+        }
+    }
+
     @Override
     @Transactional
     public Long ingestTextDocument(String filename, String text, Long uploaderId, Long departmentId) {
@@ -379,11 +401,12 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     @Transactional
-    public void reviewDocument(Long documentId, Integer status) {
+    public void reviewDocument(Long documentId, Integer status, Long operatorId, String role) {
         Document document = documentMapper.selectById(documentId);
         if (document == null) {
             throw new RuntimeException("文档不存在");
         }
+        requireDocumentPermission(document, operatorId, role);
 
         document.setStatus(status);
         documentMapper.updateById(document);
@@ -407,11 +430,12 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     @Transactional
-    public void deleteDocument(Long documentId) {
+    public void deleteDocument(Long documentId, Long operatorId, String role) {
         Document document = documentMapper.selectById(documentId);
         if (document == null) {
             throw new RuntimeException("文档不存在");
         }
+        requireDocumentPermission(document, operatorId, role);
 
         // 向量与分块同表存储，删掉分块即等于删掉向量
         documentChunkMapper.delete(

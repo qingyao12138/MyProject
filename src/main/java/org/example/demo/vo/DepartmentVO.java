@@ -17,6 +17,9 @@ public class DepartmentVO {
     /** 待解答数（本部门直派 + 公共池中建议本部门的） */
     private Long pendingCount;
 
-    /** 部门管理员账号名（展示用，可能为空=尚未创建） */
+    /** 部门管理员账号名（展示第一个，可能为空=尚未创建） */
     private String adminName;
+
+    /** 部门管理员账号数量（支持一部门多账号，展示「等 N 个」） */
+    private Long adminCount;
 }

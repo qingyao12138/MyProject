@@ -44,6 +44,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         // 而部门数量是几十条的量级，逐部门查一次可接受
         for (DepartmentVO vo : list) {
             vo.setAdminName(departmentMapper.selectAdminName(vo.getId()));
+            vo.setAdminCount(departmentMapper.countAdmins(vo.getId()));
         }
         return list;
     }
@@ -107,12 +108,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
         validatePassword(request.getPassword());
 
-        // 一部门一个管理员：已有则提示先处理旧账号
-        String existing = departmentMapper.selectAdminName(departmentId);
-        if (existing != null) {
-            throw new IllegalArgumentException(
-                    "该部门已有管理员账号 " + existing + "，如需更换请先禁用旧账号");
-        }
+        // 支持一部门多账号：答疑往往多人轮值，共用账号会让审计日志分不清是谁操作的。
+        // 每个账号仍绑定同一部门（users.department_id），数据范围一致。
 
         Long dup = userMapper.selectCount(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, username));

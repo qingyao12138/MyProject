@@ -46,12 +46,12 @@ public interface KnowledgeService {
     /**
      * 审核文档
      */
-    void reviewDocument(Long documentId, Integer status);
+    void reviewDocument(Long documentId, Integer status, Long operatorId, String role);
 
     /**
      * 删除文档
      */
-    void deleteDocument(Long documentId);
+    void deleteDocument(Long documentId, Long operatorId, String role);
 
     /**
      * 全量重建分块向量。
