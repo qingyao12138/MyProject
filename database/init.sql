@@ -252,3 +252,15 @@ WHERE name = '培训教育学院' AND deleted = 0
 
 UPDATE departments SET deleted = 1, update_time = now()
 WHERE name = '就业指导中心' AND deleted = 0;
+
+-- =============================================================
+-- v15：角色体系补全（与 migrate-v15-roles.sql 同步）
+-- 教师 TEACHER 启用；新增 审核员 REVIEWER、观察员 AUDITOR
+-- =============================================================
+INSERT INTO roles (name)
+SELECT 'REVIEWER'
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'REVIEWER');
+
+INSERT INTO roles (name)
+SELECT 'AUDITOR'
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'AUDITOR');

@@ -8,3 +8,23 @@ export function getUserInfo() {
 export function changePassword(oldPassword, newPassword) {
   return request.post('/user/password', { oldPassword, newPassword })
 }
+
+/* ---------------- 用户管理（仅超管） ---------------- */
+
+export function listUsers(params) {
+  return request.get('/admin/users', { params })
+}
+
+export function createUser(data) {
+  return request.post('/admin/users', data)
+}
+
+/** status: 1 启用 / 0 禁用 */
+export function setUserStatus(id, status) {
+  return request.put(`/admin/users/${id}/status`, null, { params: { status } })
+}
+
+/** 返回一次性临时密码 */
+export function resetUserPassword(id) {
+  return request.put(`/admin/users/${id}/reset-password`)
+}

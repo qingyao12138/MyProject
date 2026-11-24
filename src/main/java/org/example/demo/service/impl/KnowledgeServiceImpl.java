@@ -222,7 +222,9 @@ public class KnowledgeServiceImpl implements KnowledgeService {
      * 历史爬取文档的 department_id 为 NULL——部门管理员一律无权操作，归超管管。
      */
     private void requireDocumentPermission(Document document, Long operatorId, String role) {
-        if ("ADMIN".equals(role)) {
+        // 审核员的职责就是审核全库内容，不受部门归属限制；删除接口在
+        // SecurityConfig 已限定仅 ADMIN，本方法无需区分审核与删除
+        if ("ADMIN".equals(role) || "REVIEWER".equals(role)) {
             return;
         }
         if (!"DEPT_ADMIN".equals(role)) {

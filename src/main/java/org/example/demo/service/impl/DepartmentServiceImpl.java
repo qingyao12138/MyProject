@@ -16,7 +16,9 @@ import org.example.demo.mapper.PendingQuestionMapper;
 import org.example.demo.mapper.RoleMapper;
 import org.example.demo.mapper.UserMapper;
 import org.example.demo.mapper.UserRoleMapper;
+import org.example.demo.dto.CreateUserRequest;
 import org.example.demo.service.DepartmentService;
+import org.example.demo.service.UserService;
 import org.example.demo.vo.DepartmentVO;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,11 +33,9 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     private final DepartmentMapper departmentMapper;
     private final UserMapper userMapper;
-    private final UserRoleMapper userRoleMapper;
-    private final RoleMapper roleMapper;
     private final DocumentMapper documentMapper;
     private final PendingQuestionMapper pendingQuestionMapper;
-    private final PasswordEncoder passwordEncoder;
+    private final UserService userService;
 
     @Override
     public List<DepartmentVO> list() {
@@ -99,41 +99,19 @@ public class DepartmentServiceImpl implements DepartmentService {
     }
 
     @Override
-    @Transactional
     public String createAdmin(Long departmentId, CreateDepartmentAdminRequest request) {
         Department department = requireDepartment(departmentId);
-        String username = request.getUsername() == null ? "" : request.getUsername().trim();
-        if (username.isEmpty()) {
-            throw new IllegalArgumentException("账号不能为空");
-        }
-        validatePassword(request.getPassword());
+        // 复用用户管理的通用创建逻辑（角色白名单/密码强度/用户名唯一都在那里），
+        // 部门管理页只是"DEPT_ADMIN + 固定部门"的快捷入口。
+        // 支持一部门多账号：答疑多人轮值时各用各的，审计日志能区分操作人。
+        CreateUserRequest createRequest = new CreateUserRequest();
+        createRequest.setUsername(request.getUsername());
+        createRequest.setPassword(request.getPassword());
+        createRequest.setRole("DEPT_ADMIN");
+        createRequest.setDepartmentId(departmentId);
+        userService.createUser(createRequest);
 
-        // 支持一部门多账号：答疑往往多人轮值，共用账号会让审计日志分不清是谁操作的。
-        // 每个账号仍绑定同一部门（users.department_id），数据范围一致。
-
-        Long dup = userMapper.selectCount(
-                new LambdaQueryWrapper<User>().eq(User::getUsername, username));
-        if (dup > 0) {
-            throw new IllegalArgumentException("用户名已存在：" + username);
-        }
-
-        User user = new User();
-        user.setUsername(username);
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setEmail(username + "@dept.local");
-        user.setStatus(1);
-        user.setDepartmentId(departmentId);
-        userMapper.insert(user);
-
-        Long roleId = roleMapper.selectIdByName("DEPT_ADMIN");
-        if (roleId == null) {
-            throw new IllegalStateException("DEPT_ADMIN 角色不存在，检查迁移脚本是否执行");
-        }
-        UserRole userRole = new UserRole();
-        userRole.setUserId(user.getId());
-        userRole.setRoleId(roleId);
-        userRoleMapper.insert(userRole);
-
+        String username = createRequest.getUsername().trim();
         log.info("部门管理员创建：{} -> {}（部门 {}）", username, department.getName(), departmentId);
         return username;
     }
@@ -166,16 +144,4 @@ public class DepartmentServiceImpl implements DepartmentService {
         return name;
     }
 
-    /**
-     * 与 UserServiceImpl.validatePasswordStrength 保持一致（那边是 private，
-     * 注册/改密/建部门账号三条路径必须同一规则，改规则时两处一起改）。
-     */
-    private void validatePassword(String password) {
-        if (password == null || password.length() < 8) {
-            throw new IllegalArgumentException("密码至少 8 位");
-        }
-        if (!password.matches(".*[A-Za-z].*") || !password.matches(".*\\d.*")) {
-            throw new IllegalArgumentException("密码需同时包含字母和数字");
-        }
-    }
 }

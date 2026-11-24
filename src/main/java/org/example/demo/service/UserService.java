@@ -1,5 +1,7 @@
 package org.example.demo.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.example.demo.dto.CreateUserRequest;
 import org.example.demo.dto.LoginRequest;
 import org.example.demo.dto.RegisterRequest;
 import org.example.demo.vo.LoginVO;
@@ -18,4 +20,27 @@ public interface UserService {
      * 改完前端要清 token 重新登录——旧 token 在有效期内仍然可用，不清等于没改。
      */
     void changePassword(Long userId, String oldPassword, String newPassword);
+
+    /* ---------------- 用户管理（仅超管，见 AdminUserController） ---------------- */
+
+    /** 分页列表（用户名模糊 + 角色筛选），联表带部门名 */
+    Page<UserVO> listUsers(String keyword, String role, int page, int size);
+
+    /**
+     * 创建指定角色的账号。密码规则与注册一致；
+     * DEPT_ADMIN 必须带部门，其余角色忽略 departmentId。
+     */
+    void createUser(CreateUserRequest request);
+
+    /**
+     * 启用/禁用。两条保护：不能禁用自己；不能禁用最后一个启用的超级管理员。
+     */
+    void setStatus(Long userId, Integer status, Long operatorId);
+
+    /**
+     * 重置密码为随机强密码（只返回一次），并清零失败计数与锁定。
+     *
+     * @return 新密码明文（调用方负责只展示一次）
+     */
+    String resetPassword(Long userId);
 }

@@ -38,7 +38,7 @@ const routes = [
         path: 'knowledge',
         name: 'Knowledge',
         component: () => import('../views/knowledge/KnowledgeView.vue'),
-        meta: { title: '知识库管理', requiresRole: ['ADMIN', 'DEPT_ADMIN'] }
+        meta: { title: '知识库管理', requiresRole: ['ADMIN', 'REVIEWER', 'DEPT_ADMIN', 'TEACHER'] }
       },
       {
         path: 'pending',
@@ -51,6 +51,12 @@ const routes = [
         name: 'Departments',
         component: () => import('../views/departments/DepartmentView.vue'),
         meta: { title: '部门管理', requiresAdmin: true }
+      },
+      {
+        path: 'users',
+        name: 'Users',
+        component: () => import('../views/system/UserManageView.vue'),
+        meta: { title: '用户管理', requiresAdmin: true }
       },
       {
         path: 'navigation',
@@ -74,25 +80,25 @@ const routes = [
         path: 'statistics',
         name: 'Statistics',
         component: () => import('../views/statistics/StatisticsView.vue'),
-        meta: { title: '数据统计', requiresAdmin: true }
+        meta: { title: '数据统计', requiresRole: ['ADMIN', 'AUDITOR'] }
       },
       {
         path: 'answer-feedback',
         name: 'AnswerFeedback',
         component: () => import('../views/feedback/AnswerFeedbackView.vue'),
-        meta: { title: '评价看板', requiresAdmin: true }
+        meta: { title: '评价看板', requiresRole: ['ADMIN', 'AUDITOR'] }
       },
       {
         path: 'operation-logs',
         name: 'OperationLog',
         component: () => import('../views/system/OperationLogView.vue'),
-        meta: { title: '操作日志', requiresAdmin: true }
+        meta: { title: '操作日志', requiresRole: ['ADMIN', 'AUDITOR'] }
       },
       {
         path: 'system',
         name: 'SystemStatus',
         component: () => import('../views/system/SystemStatusView.vue'),
-        meta: { title: '系统状态', requiresAdmin: true }
+        meta: { title: '系统状态', requiresRole: ['ADMIN', 'AUDITOR'] }
       }
     ]
   }

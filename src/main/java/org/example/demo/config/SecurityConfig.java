@@ -48,7 +48,16 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         // 知识库：超级管理员与部门管理员都可上传/查看本部门资料
                         // （部门管理员只能管本部门的——上传自动打部门标，见 KnowledgeServiceImpl）
-                        .requestMatchers("/api/knowledge/**").hasAnyRole("ADMIN", "DEPT_ADMIN")
+                        // 知识库按动作分权：教师只读+上传（待审）、审核员可审核、删除仅超管。
+                        // 具体路径规则必须在通配规则之前——requestMatchers 按声明顺序匹配
+                        .requestMatchers(HttpMethod.DELETE, "/api/knowledge/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/knowledge/upload")
+                                .hasAnyRole("ADMIN", "REVIEWER", "DEPT_ADMIN", "TEACHER")
+                        .requestMatchers(HttpMethod.PUT, "/api/knowledge/review/**")
+                                .hasAnyRole("ADMIN", "REVIEWER", "DEPT_ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/knowledge/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/knowledge/**")
+                                .hasAnyRole("ADMIN", "REVIEWER", "DEPT_ADMIN", "TEACHER")
                         // 部门清单：读对所有登录用户开放（学生提交待解答时选部门），
                         // 写（含创建部门管理员账号）仅超级管理员
                         .requestMatchers(HttpMethod.GET, "/api/departments/**").authenticated()
@@ -56,11 +65,11 @@ public class SecurityConfig {
                         // 待解答问题：提交/查看/回答的角色判定在 Service 内（ADMIN 全部 /
                         // DEPT_ADMIN 本部门+公共池 / 学生只看自己），这里只要求登录
                         .requestMatchers("/api/pending-questions/**").authenticated()
-                        .requestMatchers("/api/statistics/**").hasRole("ADMIN")
+                        .requestMatchers("/api/statistics/**").hasAnyRole("ADMIN", "AUDITOR")
                         // 审计日志含操作人、IP、失败原因，属敏感运营数据，仅管理员可查
-                        .requestMatchers("/api/operation-logs/**").hasRole("ADMIN")
+                        .requestMatchers("/api/operation-logs/**").hasAnyRole("ADMIN", "AUDITOR")
                         // 运行时指标（内存/CPU/接口耗时分布）同样只给管理员看
-                        .requestMatchers("/api/system/**").hasRole("ADMIN")
+                        .requestMatchers("/api/system/**").hasAnyRole("ADMIN", "AUDITOR")
                         // 办事导航：学生可查，增删改仅管理员
                         .requestMatchers(HttpMethod.POST, "/api/navigation/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/navigation/**").hasRole("ADMIN")
@@ -72,7 +81,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/feedback/answer/stats",
                                 "/api/feedback/answer/gaps",
-                                "/api/feedback/answer/recent").hasRole("ADMIN")
+                                "/api/feedback/answer/recent").hasAnyRole("ADMIN", "AUDITOR")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

@@ -148,7 +148,7 @@ import { ElMessage, ElNotification } from 'element-plus'
 
 /** 页面标题：只有问答页会被后台完成提醒改写，其余页面保持默认 */
 const BASE_TITLE = '校园知问 · 咸阳师范学院智能问答'
-import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding } from '@element-plus/icons-vue'
+import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding, User } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -193,18 +193,26 @@ const toolNav = computed(() => {
     { path: '/memory', label: '我的记忆', icon: Collection },
     { path: '/feedback', label: '意见反馈', icon: Comment }
   ]
-  // 部门管理员：本部门答疑 + 知识库管理（上传本部门资料）
-  if (userStore.isAdmin() || userStore.role === 'DEPT_ADMIN') {
+  const role = userStore.role
+  // 部门答疑：部门管理员与超管
+  if (userStore.isAdmin() || role === 'DEPT_ADMIN') {
     base.push({ path: '/pending', label: '部门答疑', icon: ChatLineSquare })
+  }
+  // 知识库：教师只读+上传、审核员审核、部门管理员上传本部门
+  if (userStore.isAdmin() || ['DEPT_ADMIN', 'REVIEWER', 'TEACHER'].includes(role)) {
     base.push({ path: '/knowledge', label: '知识库管理', icon: Folder })
   }
-  // 超级管理员专属：部门清单与账号、全局运营数据
-  if (userStore.isAdmin()) {
-    base.push({ path: '/departments', label: '部门管理', icon: OfficeBuilding })
+  // 运营数据（只读）：观察员与超管
+  if (userStore.isAdmin() || role === 'AUDITOR') {
     base.push({ path: '/statistics', label: '数据统计', icon: DataAnalysis })
     base.push({ path: '/answer-feedback', label: '评价看板', icon: TrendCharts })
     base.push({ path: '/operation-logs', label: '操作日志', icon: Tickets })
     base.push({ path: '/system', label: '系统状态', icon: Monitor })
+  }
+  // 超级管理员专属：部门与账号管理
+  if (userStore.isAdmin()) {
+    base.push({ path: '/departments', label: '部门管理', icon: OfficeBuilding })
+    base.push({ path: '/users', label: '用户管理', icon: User })
   }
   return base
 })
@@ -213,8 +221,11 @@ const initial = computed(() => (userStore.userInfo?.username || '用').slice(0, 
 
 const userMeta = computed(() => {
   const info = userStore.userInfo
-  const role = userStore.isAdmin() ? '管理员'
-    : (userStore.role === 'DEPT_ADMIN' ? '部门管理员' : '学生')
+  const ROLE_TEXT = {
+    ADMIN: '管理员', DEPT_ADMIN: '部门管理员', REVIEWER: '审核员',
+    TEACHER: '教师', AUDITOR: '观察员', STUDENT: '学生'
+  }
+  const role = ROLE_TEXT[userStore.role] || '学生'
   return info?.studentNumber ? `${role} · ${info.studentNumber}` : role
 })
 

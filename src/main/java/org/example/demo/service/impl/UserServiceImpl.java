@@ -1,13 +1,17 @@
 package org.example.demo.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.example.demo.common.AuthException;
 import org.example.demo.dto.LoginRequest;
+import org.example.demo.dto.CreateUserRequest;
 import org.example.demo.dto.RegisterRequest;
 import org.example.demo.entity.User;
 import org.example.demo.entity.UserRole;
 import org.example.demo.mapper.UserMapper;
+import org.example.demo.mapper.DepartmentMapper;
+import org.example.demo.mapper.RoleMapper;
 import org.example.demo.mapper.UserRoleMapper;
 import org.example.demo.service.UserService;
 import org.example.demo.util.JwtUtil;
@@ -15,10 +19,13 @@ import org.example.demo.vo.LoginVO;
 import org.example.demo.vo.UserVO;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -34,6 +41,12 @@ public class UserServiceImpl implements UserService {
     private final UserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
+    private final RoleMapper roleMapper;
+    private final DepartmentMapper departmentMapper;
+
+    /** 用户管理页允许创建的角色（学生也可由超管建，便于批量导入） */
+    private static final Set<String> MANAGED_ROLES = Set.of(
+            "STUDENT", "TEACHER", "REVIEWER", "DEPT_ADMIN", "AUDITOR", "ADMIN");
 
     @Override
     public LoginVO login(LoginRequest request) {
@@ -182,5 +195,123 @@ public class UserServiceImpl implements UserService {
         vo.setStatus(user.getStatus());
         vo.setCreateTime(user.getCreateTime());
         return vo;
+    }
+    /* ---------------- 用户管理 ---------------- */
+
+    @Override
+    public Page<UserVO> listUsers(String keyword, String role, int page, int size) {
+        if (role != null && !role.isBlank() && !MANAGED_ROLES.contains(role)) {
+            throw new IllegalArgumentException("未知角色：" + role);
+        }
+        int safePage = Math.max(1, page);
+        int safeSize = Math.min(Math.max(1, size), 100);
+        long total = userMapper.countUserPage(keyword, role);
+        List<UserVO> records = userMapper.selectUserPage(
+                keyword, role, safeSize, (safePage - 1) * safeSize);
+        Page<UserVO> result = new Page<>(safePage, safeSize);
+        result.setTotal(total);
+        result.setRecords(records);
+        return result;
+    }
+
+    @Override
+    @Transactional
+    public void createUser(CreateUserRequest request) {
+        String username = request.getUsername() == null ? "" : request.getUsername().trim();
+        if (username.isEmpty()) {
+            throw new IllegalArgumentException("账号不能为空");
+        }
+        if (username.length() > 50) {
+            throw new IllegalArgumentException("账号过长（≤50 字）");
+        }
+        String role = request.getRole();
+        if (role == null || !MANAGED_ROLES.contains(role)) {
+            throw new IllegalArgumentException("角色必须是：" + String.join(" / ", MANAGED_ROLES));
+        }
+        validatePasswordStrength(request.getPassword());
+        Long dup = userMapper.selectCount(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        if (dup > 0) {
+            throw new IllegalArgumentException("用户名已存在：" + username);
+        }
+
+        // 只有部门管理员绑部门：教师/审核员/观察员不属于部门体系，
+        // 误传 departmentId 直接忽略而不是报错（前端联动可能留残值）
+        Long departmentId = null;
+        if ("DEPT_ADMIN".equals(role)) {
+            if (request.getDepartmentId() == null) {
+                throw new IllegalArgumentException("部门管理员必须选择部门");
+            }
+            if (departmentMapper.selectById(request.getDepartmentId()) == null) {
+                throw new IllegalArgumentException("部门不存在");
+            }
+            departmentId = request.getDepartmentId();
+        }
+
+        User user = new User();
+        user.setUsername(username);
+        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setEmail(username + "@school.local");
+        user.setStatus(1);
+        user.setDepartmentId(departmentId);
+        userMapper.insert(user);
+
+        Long roleId = roleMapper.selectIdByName(role);
+        if (roleId == null) {
+            throw new IllegalStateException("角色不存在，检查迁移脚本是否执行：" + role);
+        }
+        UserRole userRole = new UserRole();
+        userRole.setUserId(user.getId());
+        userRole.setRoleId(roleId);
+        userRoleMapper.insert(userRole);
+    }
+
+    @Override
+    public void setStatus(Long userId, Integer status, Long operatorId) {
+        if (status == null || (status != 0 && status != 1)) {
+            throw new IllegalArgumentException("status 只允许 0（禁用）/1（启用）");
+        }
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new IllegalArgumentException("用户不存在");
+        }
+        if (status == 0 && userId.equals(operatorId)) {
+            throw new IllegalArgumentException("不能禁用自己的账号");
+        }
+        if (status == 0) {
+            List<String> roles = userMapper.selectRoleNamesByUserId(userId);
+            if (roles.contains("ADMIN") && userMapper.countActiveByRole("ADMIN") <= 1) {
+                // 禁用最后一个超管等于系统失去管理入口，且没有自助恢复路径
+                throw new IllegalArgumentException("不能禁用最后一个启用的超级管理员");
+            }
+        }
+        user.setStatus(status);
+        userMapper.updateById(user);
+    }
+
+    @Override
+    public String resetPassword(Long userId) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new IllegalArgumentException("用户不存在");
+        }
+        String temp = randomPassword();
+        user.setPassword(passwordEncoder.encode(temp));
+        // 一并解锁：忘记密码导致的锁定不该在重置后继续拦人
+        user.setFailedAttempts(0);
+        user.setLockedUntil(null);
+        userMapper.updateById(user);
+        return temp;
+    }
+
+    /** 16 位随机密码，剔除易混淆字符（0/O/1/l/I），保证满足 8 位+字母数字策略 */
+    private String randomPassword() {
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        SecureRandom random = new SecureRandom();
+        StringBuilder sb = new StringBuilder(16);
+        for (int i = 0; i < 16; i++) {
+            sb.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        return sb.toString();
     }
 }

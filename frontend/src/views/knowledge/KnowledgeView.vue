@@ -116,23 +116,28 @@
         <el-table-column label="操作" width="190" align="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <el-button
-                v-if="row.status !== 1"
-                type="primary"
-                link
-                @click="handleReview(row.id, 1)"
-              >
-                通过
-              </el-button>
-              <el-button
-                v-if="row.status === 0"
-                link
-                class="warn-link"
-                @click="handleReview(row.id, 2)"
-              >
-                拒绝
-              </el-button>
-              <el-button type="danger" link @click="handleDelete(row.id)">删除</el-button>
+              <template v-if="canReview || canDelete">
+                <el-button
+                  v-if="canReview && row.status !== 1"
+                  type="primary"
+                  link
+                  @click="handleReview(row.id, 1)"
+                >
+                  通过
+                </el-button>
+                <el-button
+                  v-if="canReview && row.status === 0"
+                  link
+                  class="warn-link"
+                  @click="handleReview(row.id, 2)"
+                >
+                  拒绝
+                </el-button>
+                <el-button v-if="canDelete" type="danger" link @click="handleDelete(row.id)">
+                  删除
+                </el-button>
+              </template>
+              <span v-else class="readonly-tag">只读</span>
             </div>
           </template>
         </el-table-column>
@@ -156,11 +161,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Upload, Document } from '@element-plus/icons-vue'
 import { getDocumentList, uploadDocument, reviewDocument, deleteDocument } from '../../api/knowledge'
+import { useUserStore } from '../../stores/user'
 import { getAnswerFeedbackGaps } from '../../api/feedback'
+
+// 角色能力：教师只读+上传；审核员可审核不可删；部门管理员可审核本部门；
+// 删除仅超管（后端 SecurityConfig 同样按此限制，前端只是隐藏入口）
+const userStore = useUserStore()
+const canReview = computed(() =>
+  ['ADMIN', 'REVIEWER', 'DEPT_ADMIN'].includes(userStore.role))
+const canDelete = computed(() => userStore.role === 'ADMIN')
 
 const loading = ref(false)
 const uploading = ref(false)
@@ -492,4 +505,5 @@ function formatTime(time) {
   font-size: 11.5px;
   color: #9aa39d;
 }
+.readonly-tag { font-size: 12px; color: var(--el-text-color-tertiary); }
 </style>
