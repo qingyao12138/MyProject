@@ -5,7 +5,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.validation.FieldError;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.HttpMediaTypeNotAcceptableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -113,6 +117,46 @@ public class GlobalExceptionHandler {
             org.springframework.web.multipart.MaxUploadSizeExceededException e) {
         log.warn("上传文件超过大小限制：{}", e.getMessage());
         return Result.error(413, "文件超过 30MB 上限，请压缩后重试");
+    }
+
+    /**
+     * 方法不允许：405。原来落进通用分支变 500，监控与调用方都无法区分"写错方法"和"服务故障"。
+     */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
+    public Result<Void> handleMethodNotSupported(HttpRequestMethodNotSupportedException e) {
+        log.debug("请求方法不支持：{}", e.getMessage());
+        return Result.error(405, "请求方法不支持");
+    }
+
+    /**
+     * 缺少必填请求参数：400。只回显参数名，不回显异常栈或类名。
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleMissingParameter(MissingServletRequestParameterException e) {
+        return Result.error(400, "缺少必填参数：" + e.getParameterName());
+    }
+
+    /**
+     * 参数类型错误：400。原来会把 "Failed to convert java.lang.String to java.lang.Integer"
+     * 整段回传，等于告诉攻击者参数类型与框架版本（测评 SEC-10）。
+     */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        return Result.error(400, "参数格式不正确：" + e.getName());
+    }
+
+    /**
+     * 请求体无法解析（malformed JSON / 类型不匹配）：400，返回中文固定话术，
+     * 不回传 Jackson 的英文异常细节。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Result<Void> handleUnreadableBody(HttpMessageNotReadableException e) {
+        log.debug("请求体解析失败：{}", e.getMessage());
+        return Result.error(400, "请求体格式不正确");
     }
 
     @ExceptionHandler(Exception.class)

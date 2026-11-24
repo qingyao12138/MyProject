@@ -75,6 +75,13 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
      */
     private static final int EXCEL_MAX_ROWS = 20000;
 
+    /** 单份 PDF 的页数上限：超过就拒绝，避免多页文件把请求线程钉死（测评 SEC-13） */
+    private static final int MAX_PDF_PAGES = 300;
+
+    /** OOXML（docx/xlsx/pptx）解压后的总大小与条目数上限，防压缩炸弹 */
+    private static final long MAX_UNCOMPRESSED_BYTES = 200L * 1024 * 1024;
+    private static final int MAX_ZIP_ENTRIES = 5000;
+
     /**
      * 章节标题，如「第一章 奖学金申请」「第二节 申请流程」
      */
@@ -121,6 +128,10 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
             byte[] bytes = file.getBytes();
             String mime = tika.detect(bytes, filename == null ? "" : filename);
             log.info("文档真实类型检测：{} -> {}", filename, mime);
+
+            // docx/xlsx/pptx 本质是 zip：解析前先看解压后体积与条目数。
+            // 高压缩比的小文件可以解出几十 GB，属于典型的解析型 DoS（测评 SEC-13）
+            checkZipBomb(bytes, filename);
 
             // Excel 不走 Tika：Tika 把工作簿拍平成「单元格\t单元格」的无标点长行，
             // 行列关系全丢（实测出现过 19276 字的块，模型根本读不出“哪行是哪栋楼”）。
@@ -359,6 +370,10 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
             PDFTextStripper stripper = new PDFTextStripper();
             ObjectExtractor extractor = new ObjectExtractor(document);
             int pages = document.getNumberOfPages();
+            if (pages > MAX_PDF_PAGES) {
+                throw new IllegalArgumentException(
+                        "PDF 页数过多（" + pages + " 页），单份最多 " + MAX_PDF_PAGES + " 页");
+            }
             for (int p = 1; p <= pages; p++) {
                 stripper.setStartPage(p);
                 stripper.setEndPage(p);
@@ -373,6 +388,47 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
                 }
             }
             return new PdfParsed(sb.toString(), pages, tables);
+        }
+    }
+
+    /**
+     * OOXML 压缩炸弹检查：解压后总字节数或条目数超限直接拒绝。
+     * 只读 zip 目录并累计声明大小，不真正解压，开销很小。
+     */
+    private void checkZipBomb(byte[] bytes, String filename) {
+        if (filename == null) {
+            return;
+        }
+        String lower = filename.toLowerCase(Locale.ROOT);
+        boolean ooxml = lower.endsWith(".docx") || lower.endsWith(".xlsx")
+                || lower.endsWith(".pptx") || lower.endsWith(".docm")
+                || lower.endsWith(".xlsm");
+        if (!ooxml) {
+            return;
+        }
+        long total = 0;
+        int entries = 0;
+        try (java.util.zip.ZipInputStream zip =
+                     new java.util.zip.ZipInputStream(new ByteArrayInputStream(bytes))) {
+            java.util.zip.ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                entries++;
+                if (entries > MAX_ZIP_ENTRIES) {
+                    throw new IllegalArgumentException("压缩包内文件数过多，已拒绝解析");
+                }
+                if (entry.getSize() > 0) {
+                    total += entry.getSize();
+                }
+                if (total > MAX_UNCOMPRESSED_BYTES) {
+                    throw new IllegalArgumentException("压缩包解压后体积过大，已拒绝解析");
+                }
+                zip.closeEntry();
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            // 不是合法 zip 时交给 Tika 去报错，这里不拦
+            log.debug("OOXML 预检跳过：{}", e.getMessage());
         }
     }
 

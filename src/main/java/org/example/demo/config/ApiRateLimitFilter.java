@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.example.demo.util.ClientIpResolver;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -37,6 +38,12 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 public class ApiRateLimitFilter extends OncePerRequestFilter {
+
+    private final ClientIpResolver clientIpResolver;
+
+    public ApiRateLimitFilter(ClientIpResolver clientIpResolver) {
+        this.clientIpResolver = clientIpResolver;
+    }
 
     /** key 用 IP 还是用调用方身份 */
     private enum KeyBy {
@@ -144,47 +151,11 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
-     * 取真实来源 IP。只有请求来自内网（nginx 容器）时才信任 {@code X-Real-IP}，
-     * 否则谁都能自己写一个头来伪造身份、绕过限流。
+     * 取真实来源 IP：是否采信转发头由 {@link ClientIpResolver} 的受信代理配置决定，
+     * 不再用"私网段就信任"的粗口径——那等于让本机/同网段任意请求自己伪造身份。
      */
     private String clientIp(HttpServletRequest request) {
-        String remote = request.getRemoteAddr();
-        if (isPrivateAddress(remote)) {
-            String realIp = request.getHeader("X-Real-IP");
-            if (realIp != null && !realIp.isBlank()) {
-                return realIp.trim();
-            }
-            String forwarded = request.getHeader("X-Forwarded-For");
-            if (forwarded != null && !forwarded.isBlank()) {
-                return forwarded.split(",")[0].trim();
-            }
-        }
-        return remote;
-    }
-
-    private boolean isPrivateAddress(String address) {
-        if (address == null) {
-            return false;
-        }
-        if (address.startsWith("127.") || address.startsWith("10.")
-                || address.startsWith("192.168.")
-                || "0:0:0:0:0:0:0:1".equals(address) || "::1".equals(address)) {
-            return true;
-        }
-        // 172.16.0.0 ~ 172.31.255.255：只认这一段。别用 startsWith("172.2") 糊过去，
-        // 172.2.x.x 是公网地址，认错了就等于允许任何人伪造 X-Real-IP
-        if (address.startsWith("172.")) {
-            String[] parts = address.split("\\.");
-            if (parts.length >= 2) {
-                try {
-                    int second = Integer.parseInt(parts[1]);
-                    return second >= 16 && second <= 31;
-                } catch (NumberFormatException ignored) {
-                    return false;
-                }
-            }
-        }
-        return false;
+        return clientIpResolver.resolve(request);
     }
 
     /**

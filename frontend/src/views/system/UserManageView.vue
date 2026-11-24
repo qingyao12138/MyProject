@@ -82,6 +82,17 @@ async function save() {
     ElMessage.warning('部门管理员必须选择部门')
     return
   }
+  if (f.role === 'ADMIN') {
+    // 测评 SEC-16：创建超管是最高破坏力的账号操作，至少加一道显式确认，
+    // 避免误点下拉就把"全权限账号"建出去
+    try {
+      await ElMessageBox.confirm(
+        `即将创建超级管理员「${f.username.trim()}」，该账号拥有全部权限（含用户与权限管理）。确认创建？`,
+        '高权限操作', { type: 'warning', confirmButtonText: '确认创建', cancelButtonText: '取消' })
+    } catch (e) {
+      return
+    }
+  }
   saving.value = true
   try {
     await createUser({

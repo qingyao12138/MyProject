@@ -45,6 +45,9 @@ public class SecurityConfig {
                         // 健康检查必须匿名可访问：监控探活拿不到 token，部署脚本也用它判断
                         // 依赖是否齐（bge-m3 缺失时整个问答链路会静默 400）
                         .requestMatchers("/api/health").permitAll()
+                        // 详细健康信息（内部地址/模型名/耗时）只给有 system:view 的角色，
+                        // 公开探活只返回总体状态（测评 SEC-14）
+                        .requestMatchers("/api/health/details").hasAuthority("PERM:system:view")
                         // ============================================================
                         // 从这里开始全部按权限点判定（PERM:xxx），不再写死角色。
                         // authority 由 JwtAuthenticationFilter 每次请求从库里加载

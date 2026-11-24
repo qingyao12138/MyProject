@@ -29,6 +29,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -127,13 +131,28 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         while (name.startsWith(".")) {
             name = name.substring(1);
         }
+        // 测评 SEC-09：原来超长会静默截断成 120 字符，用户看到的名字与上传的不一致，
+        // 引用标题也会失真。改为明确拒绝，让调用方自己改名。
         if (name.length() > MAX_FILENAME_LENGTH) {
-            String ext = extensionOf(name);
-            int keep = Math.max(1, MAX_FILENAME_LENGTH - (ext.isEmpty() ? 0 : ext.length() + 1));
-            String base = name.substring(0, Math.min(keep, name.length()));
-            name = ext.isEmpty() ? base : base + "." + ext;
+            throw new IllegalArgumentException(
+                    "文件名过长（" + name.length() + " 字符），最多 " + MAX_FILENAME_LENGTH + " 字符，请改名后重试");
         }
         return name;
+    }
+
+    /** 内容 SHA-256（小写十六进制），用于上传去重 */
+    private String sha256(byte[] bytes) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(Character.forDigit((b >> 4) & 0xF, 16));
+                sb.append(Character.forDigit(b & 0xF, 16));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("当前 JDK 不支持 SHA-256", e);
+        }
     }
 
     /** 取小写扩展名；没有扩展名返回空串 */
@@ -159,14 +178,42 @@ public class KnowledgeServiceImpl implements KnowledgeService {
                     + "；可上传 " + String.join(" / ", ALLOWED_EXTENSIONS.stream().sorted().toList()));
         }
 
+        // 内容哈希：在解析之前算，用于拦截同内容重复上传（测评 SEC-09）。
+        // 上传上限 30MB，一次读进内存是可接受的；顺带让后续解析可以重复读流。
+        byte[] content;
+        try {
+            content = file.getBytes();
+        } catch (IOException e) {
+            throw new IllegalArgumentException("读取上传文件失败");
+        }
+        String contentHash = sha256(content);
+        Document existing = documentMapper.selectOne(
+                new LambdaQueryWrapper<Document>()
+                        .eq(Document::getContentHash, contentHash)
+                        .last("limit 1"));
+        if (existing != null) {
+            throw new IllegalArgumentException("相同内容的文档已存在："
+                    + existing.getFilename() + "（#" + existing.getId() + "），请勿重复上传");
+        }
+
         log.info("开始上传文档：{}，上传者ID：{}，来源：{}", safeName, uploaderId, source);
 
-        // 1. 保存文档记录
+        // 1. 先解析后落库：解析失败/空文档直接 400，不留下"已入库但永远搜不到"的孤儿记录
+        DocumentParseService.ParseResult parsed = documentParseService.parseDocument(file);
+        List<String> chunks = parsed.chunks();
+        if (chunks.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "未能从文件中解析出文本（可能是空文档、扫描件未识别或加密文件），已拒绝入库");
+        }
+        log.info("文档解析完成，共{}个分块，结构化表{}张", chunks.size(), parsed.tables().size());
+
+        // 2. 保存文档记录
         Document document = new Document();
         document.setFilename(safeName);
         document.setSource(source == null || source.isBlank() ? "用户上传" : source);
         document.setStatus(0); // 待审核
         document.setUploaderId(uploaderId);
+        document.setContentHash(contentHash);
         // 部门打标：部门管理员上传的文件自动归属本部门（超管/学生为 NULL）。
         // 用途：待解答问题的建议部门线索（拒答时按候选文档部门计数）+ 部门管理页统计。
         // 不影响检索可见性——知识库对全校共享。
@@ -175,11 +222,6 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             document.setDepartmentId(uploader.getDepartmentId());
         }
         documentMapper.insert(document);
-
-        // 2. 解析文档，提取文本并切分（Excel/PDF 表格类文档同时产出结构化表格）
-        DocumentParseService.ParseResult parsed = documentParseService.parseDocument(file);
-        List<String> chunks = parsed.chunks();
-        log.info("文档解析完成，共{}个分块，结构化表{}张", chunks.size(), parsed.tables().size());
 
         // 3. 保存分块记录（暂不向量化，等审核通过后再向量化）
         List<Long> chunkIds = new ArrayList<>(chunks.size());
@@ -234,7 +276,13 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         // 部门管理员绑定部门 → 只能操作本部门上传的文档（历史爬取文档 dept 为 NULL，
         // 一律无权，归超管）。
         // 用部门字段而非角色名，是为了让权限配置页的账号级授权真正生效。
+        // 但 DEPT_ADMIN 是"部门范围"角色：没有部门归属时必须拒绝，
+        // 不能因为字段为空就退化成全库视角（测评 SEC-12）。
         if (operator.getDepartmentId() == null) {
+            if ("DEPT_ADMIN".equals(role)) {
+                throw new IllegalArgumentException(
+                        "部门管理员未绑定部门，不能操作知识库文档，请联系超级管理员");
+            }
             return;
         }
         if (!operator.getDepartmentId().equals(document.getDepartmentId())) {
@@ -245,6 +293,13 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     @Override
     @Transactional
     public Long ingestTextDocument(String filename, String text, Long uploaderId, Long departmentId) {
+        // 与普通文档同一套切分/父块/向量化/摘要管线：问答沉淀出来的分块
+        // 在检索侧和普通文档没有任何区别，这才是"回答加入数据库"的完整含义
+        List<String> chunks = documentParseService.splitText(text, filename);
+        if (chunks.isEmpty()) {
+            throw new IllegalArgumentException("答复内容为空，无法入库");
+        }
+
         Document document = new Document();
         document.setFilename(filename);
         document.setSource("部门答疑");
@@ -252,11 +307,9 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         document.setStatus(1);
         document.setUploaderId(uploaderId);
         document.setDepartmentId(departmentId);
+        document.setContentHash(sha256(text.getBytes(StandardCharsets.UTF_8)));
         documentMapper.insert(document);
 
-        // 与普通文档同一套切分/父块/向量化/摘要管线：问答沉淀出来的分块
-        // 在检索侧和普通文档没有任何区别，这才是"回答加入数据库"的完整含义
-        List<String> chunks = documentParseService.splitText(text, filename);
         List<Long> chunkIds = new ArrayList<>(chunks.size());
         for (String content : chunks) {
             DocumentChunk chunk = new DocumentChunk();
@@ -415,6 +468,18 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             throw new RuntimeException("文档不存在");
         }
         requireDocumentPermission(document, operatorId, role);
+
+        // 测评 SEC-08：0 分块的文档发布后永远检索不到，却让"已发布数/覆盖率"虚高。
+        // 必须在改状态之前拦住，否则 vectorize 只 warn 不抛，状态已经改坏了。
+        if (status != null && status == 1) {
+            Long chunkCount = documentChunkMapper.selectCount(
+                    new LambdaQueryWrapper<DocumentChunk>()
+                            .eq(DocumentChunk::getDocumentId, documentId));
+            if (chunkCount == null || chunkCount == 0) {
+                throw new IllegalArgumentException(
+                        "该文档没有可检索内容（解析失败或空文档），不能发布；请删除后重新上传");
+            }
+        }
 
         document.setStatus(status);
         documentMapper.updateById(document);

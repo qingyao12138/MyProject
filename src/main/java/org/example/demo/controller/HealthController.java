@@ -91,12 +91,31 @@ public class HealthController {
     private volatile Map<String, Object> cached;
     private volatile long cachedAt;
 
+    /**
+     * 公开探活：只返回总体状态，不暴露内部依赖地址、模型名与耗时（测评 SEC-14）。
+     * 监控与部署脚本只需要判断 200/503，这些信息对它们没有价值，对攻击者却很有用。
+     */
     @GetMapping("/api/health")
     public ResponseEntity<Result<Map<String, Object>>> health() {
-        Map<String, Object> data = cachedSnapshot();
+        Map<String, Object> snapshot = cachedSnapshot();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("status", snapshot.get("status"));
+        data.put("time", snapshot.get("time"));
 
         // 关键依赖挂了就返回 503，让外部监控（以及 docker healthcheck）能直接判断；
         // 只是降级时仍返回 200，因为系统还能答，不该触发重启
+        return "DOWN".equals(data.get("status"))
+                ? ResponseEntity.status(503).body(Result.success(data))
+                : ResponseEntity.ok(Result.success(data));
+    }
+
+    /**
+     * 详细自检：保留原来的 components / hint / 耗时，供「系统状态」页使用。
+     * 需要 system:view 权限（SecurityConfig 限制），匿名请求拿不到内网拓扑。
+     */
+    @GetMapping("/api/health/details")
+    public ResponseEntity<Result<Map<String, Object>>> details() {
+        Map<String, Object> data = cachedSnapshot();
         return "DOWN".equals(data.get("status"))
                 ? ResponseEntity.status(503).body(Result.success(data))
                 : ResponseEntity.ok(Result.success(data));

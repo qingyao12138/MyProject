@@ -16,6 +16,9 @@ ENV VITE_API_BASE=$VITE_API_BASE
 RUN npm run build
 
 FROM nginx:alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# 用模板目录让官方镜像启动时 envsubst 注入 ${PROXY_SECRET}；
+# 先删掉镜像自带的 default.conf，避免两个 server 抢 80 端口
+RUN rm -f /etc/nginx/conf.d/default.conf
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80

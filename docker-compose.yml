@@ -65,6 +65,7 @@ services:
       - ./database/migrate-v14-department-fixes.sql:/docker-entrypoint-initdb.d/15-department-fixes.sql:ro
       - ./database/migrate-v15-roles.sql:/docker-entrypoint-initdb.d/16-roles.sql:ro
       - ./database/migrate-v16-permissions.sql:/docker-entrypoint-initdb.d/17-permissions.sql:ro
+      - ./database/migrate-v17-auth-upload.sql:/docker-entrypoint-initdb.d/18-auth-upload.sql:ro
       # pc_01 / pc_02 故意不挂：init.sql 已包含 document_parents 表与 parent_id 列，
       # 而 pc_01 开头是 DROP TABLE IF EXISTS document_parents，挂进来会把刚建的表删掉；
       # pc_02 是拿现有分块回填父块，空库无数据可填。两者只用于存量库升级。
@@ -147,6 +148,8 @@ services:
       # 与 POSTGRES_PASSWORD 同一待遇：缺失时直接启动失败（fail-closed）。
       # 原来的回落值就是源码里能查到的字符串，等于谁都能伪造 admin 令牌
       JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET}
+      # 令牌有效期（毫秒）。不设时走 yml 默认 8 小时；上限由 JwtUtil 强制 24h
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-28800000}
       # 容器内全部走服务名/宿主别名，覆盖 application.yml 里的 localhost。
       # 用 SPRING_APPLICATION_JSON 而不是一串 RAG_XXX 环境变量：
       # 嵌套键（rag.hybrid.rerank.model-url）转环境变量名的规则容易写错，JSON 一目了然。
@@ -171,6 +174,13 @@ services:
               }
             }
           },
+          "security": {
+            "trusted-proxies": "${TRUSTED_PROXIES:-172.16.0.0/12}",
+            "proxy-secret": "${PROXY_SECRET:-}"
+          },
+          "app": {
+            "register": { "invite-code": "${REGISTER_INVITE_CODE:-}" }
+          },
           "rag": {
             "bootstrap": { "enabled": false },
             "top-k": ${TOP_K:-3},
@@ -189,7 +199,7 @@ services:
               "fallback-model": "${FALLBACK_MODEL:-qwen2.5:7b}",
               "call-timeout-ms": ${CHAT_TIMEOUT_MS:-120000},
               "local-first": ${LOCAL_FIRST:-true},
-              "think-level": "${THINK_LEVEL:-low}",
+              "think-level": "${THINK_LEVEL:-off}",
               "think-timeout-ms": ${THINK_TIMEOUT_MS:-150000}
             }
           }
@@ -224,6 +234,9 @@ services:
     container_name: rag-frontend
     depends_on:
       - backend
+    environment:
+      # nginx 用 envsubst 注入到 X-Proxy-Secret；与后端 security.proxy-secret 一致
+      PROXY_SECRET: ${PROXY_SECRET:?请在 .env 设置 PROXY_SECRET}
     ports:
       # 沿用 5173，答辩演示的地址和以前一致；80 也开一份，方便直接 localhost 访问。
       # 都绑回环：同网段的人打不开你的系统，也拿不到未鉴权的接口。

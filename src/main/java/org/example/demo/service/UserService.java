@@ -21,6 +21,9 @@ public interface UserService {
      */
     void changePassword(Long userId, String oldPassword, String newPassword);
 
+    /** 主动登出：令牌版本 +1，该账号此前签发的所有令牌立即失效 */
+    void logout(Long userId);
+
     /* ---------------- 用户管理（仅超管，见 AdminUserController） ---------------- */
 
     /** 分页列表（用户名模糊 + 角色筛选），联表带部门名 */

@@ -14,11 +14,12 @@ const THINK_KEY = 'rag.thinkLevel'
 function readStoredThink() {
   try {
     const saved = localStorage.getItem(THINK_KEY)
-    // 首次进来默认"低"：和服务端 rag.model.think-level 保持一致，
-    // 不然界面上显示"关"、实际跑的是"低"，两边说法对不上
-    return ['off', 'low', 'medium', 'high'].includes(saved) ? saved : 'low'
+    // 首次进来默认"关"：RAG 答案由检索资料约束，长思考只增加等待（测评 QUA-01
+    // 实测平均 65s）。与服务端 rag.model.think-level 保持一致，避免界面显示
+    // "关"而实际跑"低"。需要深度推理时用户可以手动切换。
+    return ['off', 'low', 'medium', 'high'].includes(saved) ? saved : 'off'
   } catch {
-    return 'low'
+    return 'off'
   }
 }
 

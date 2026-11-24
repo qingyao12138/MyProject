@@ -3,6 +3,7 @@ package org.example.demo.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.example.demo.common.AuthException;
 import org.example.demo.dto.LoginRequest;
 import org.example.demo.dto.CreateUserRequest;
@@ -18,6 +19,7 @@ import org.example.demo.service.UserService;
 import org.example.demo.util.JwtUtil;
 import org.example.demo.vo.LoginVO;
 import org.example.demo.vo.UserVO;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class UserServiceImpl implements UserService {
@@ -45,6 +48,13 @@ public class UserServiceImpl implements UserService {
     private final RoleMapper roleMapper;
     private final DepartmentMapper departmentMapper;
     private final PermissionService permissionService;
+
+    /**
+     * 注册邀请码：留空表示开放注册（本地演示）；生产环境配置后，
+     * 没有邀请码的注册一律拒绝，避免批量账号绕过问答限流（测评 SEC-11）。
+     */
+    @Value("${app.register.invite-code:}")
+    private String registerInviteCode;
 
     /** 用户管理页允许创建的角色（学生也可由超管建，便于批量导入） */
     private static final Set<String> MANAGED_ROLES = Set.of(
@@ -94,7 +104,8 @@ public class UserServiceImpl implements UserService {
         String role = roles.isEmpty() ? "STUDENT" : roles.get(0);
 
         // 生成token
-        String token = jwtUtil.generateToken(user.getId(), user.getUsername(), role);
+        String token = jwtUtil.generateToken(
+                user.getId(), user.getUsername(), role, user.getTokenVersion());
 
         // 返回
         LoginVO vo = new LoginVO();
@@ -140,6 +151,12 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void register(RegisterRequest request) {
+        // 配置了邀请码就必须匹配：否则批量注册会变成"绕过聊天限额"的入口
+        if (registerInviteCode != null && !registerInviteCode.isBlank()
+                && !registerInviteCode.equals(request.getInviteCode())) {
+            throw new IllegalArgumentException("邀请码不正确，请联系管理员获取");
+        }
+
         // 检查用户名是否已存在
         Long count = userMapper.selectCount(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, request.getUsername())
@@ -181,6 +198,8 @@ public class UserServiceImpl implements UserService {
             throw new IllegalArgumentException("新密码不能与原密码相同");
         }
         user.setPassword(passwordEncoder.encode(newPassword));
+        // 改密后旧令牌必须失效：否则密码泄露时改了密码也挡不住已签发的令牌
+        bumpTokenVersion(user);
         userMapper.updateById(user);
     }
 
@@ -295,6 +314,8 @@ public class UserServiceImpl implements UserService {
             }
         }
         user.setStatus(status);
+        // 禁用/启用都 +1：禁用立即踢下线，启用后旧令牌也不该复活
+        bumpTokenVersion(user);
         userMapper.updateById(user);
     }
 
@@ -309,8 +330,27 @@ public class UserServiceImpl implements UserService {
         // 一并解锁：忘记密码导致的锁定不该在重置后继续拦人
         user.setFailedAttempts(0);
         user.setLockedUntil(null);
+        // 重置密码同时踢掉所有旧会话
+        bumpTokenVersion(user);
         userMapper.updateById(user);
         return temp;
+    }
+
+    @Override
+    public void logout(Long userId) {
+        User user = userId == null ? null : userMapper.selectById(userId);
+        if (user == null) {
+            return;
+        }
+        bumpTokenVersion(user);
+        userMapper.updateById(user);
+        log.info("用户主动登出，令牌已失效：userId={}，username={}", userId, user.getUsername());
+    }
+
+    /** 令牌版本 +1：配合 JwtAuthenticationFilter 的比对，让所有旧令牌立即失效 */
+    private void bumpTokenVersion(User user) {
+        int current = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
+        user.setTokenVersion(current + 1);
     }
 
     /** 16 位随机密码，剔除易混淆字符（0/O/1/l/I），保证满足 8 位+字母数字策略 */

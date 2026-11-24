@@ -383,3 +383,22 @@ FROM roles r
 CROSS JOIN permissions p
 WHERE r.name = 'ADMIN'
 ON CONFLICT ON CONSTRAINT uk_role_permission DO NOTHING;
+
+-- =============================================================
+-- v17：认证生命周期与上传完整性（与 migrate-v17-auth-upload.sql 同步）
+-- users.token_version / documents.content_hash / 空文档下架
+-- =============================================================
+
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INT NOT NULL DEFAULT 0;
+
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS content_hash VARCHAR(64);
+CREATE INDEX IF NOT EXISTS idx_documents_content_hash
+    ON documents(content_hash) WHERE deleted = 0;
+
+UPDATE documents d
+SET status = 2,
+    update_time = now()
+WHERE d.status = 1
+  AND d.deleted = 0
+  AND NOT EXISTS (SELECT 1 FROM document_chunks c WHERE c.document_id = d.id);

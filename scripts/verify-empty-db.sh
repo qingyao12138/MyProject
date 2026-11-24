@@ -97,6 +97,8 @@ check_col users           department_id  "部门管理员归属"
 check_col documents       department_id  "文档部门标记"
 check_col pending_questions question     "待解答问题"
 check_col pending_questions status       "待解答流转"
+check_col users           token_version  "令牌失效"
+check_col documents       content_hash   "上传去重"
 
 echo
 echo "============================================"

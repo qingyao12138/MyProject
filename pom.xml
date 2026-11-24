@@ -117,9 +117,16 @@
         </dependency>
 
         <!-- Apache Tika
-             2.9.4：修复 CVE-2025-66516（CVSS 10.0，PDF 内嵌 XFA 的 XXE，
-             可读文件/SSRF）。tika-core 与 tika-pdf-module 1.13~3.2.1 都在受影响范围，
-             CVE-2025-54988 是其前序编号——只升 pdf-module 不升 core 仍中招，两者必须一起升 -->
+             CVE-2025-66516（CVSS 10.0，PDF 内嵌 XFA 的 XXE，可读文件/SSRF）的处置：
+             tika-core 与 tika-parser-pdf-module 1.13~3.2.1 都受影响，修复版是 3.2.2。
+             本项目没有直接升 3.x：Tika 3 依赖 PDFBox 3，而表格抽取用的 tabula 1.0.5
+             绑定 PDFBox 2.x，两者包名相同、API 不兼容，硬升会让 document_tables（NL2SQL
+             的数据源）整体失效。
+             改为**把受影响的 pdf 模块从依赖树里移除**：本项目所有 PDF 在
+             DocumentParseServiceImpl 里按 MIME 强制走 PDFBox+tabula 专用通道，
+             从不调用 Tika 的 PDF 解析器；移除后即使未来代码误把 PDF 交给 Tika，
+             也只会解析失败，而不会触发 XFA XXE。
+             等 tabula 支持 PDFBox 3（或换成其他表格抽取方案）后，再整体升级 Tika 3.2.2+。 -->
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
@@ -129,6 +136,13 @@
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-parsers-standard-package</artifactId>
             <version>2.9.4</version>
+            <exclusions>
+                <!-- 受影响模块：XFA XXE 的入口。本项目的 PDF 不走 Tika，移除即可 -->
+                <exclusion>
+                    <groupId>org.apache.tika</groupId>
+                    <artifactId>tika-parser-pdf-module</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
 
         <!--

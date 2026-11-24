@@ -141,6 +141,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
+import { logout as logoutApi } from '../api/auth'
 import { useChatStore } from '../stores/chat'
 import request from '../utils/request'
 import { changePassword } from '../api/user'
@@ -347,8 +348,14 @@ watch(
   }
 )
 
-function handleCommand(command) {
+async function handleCommand(command) {
   if (command === 'logout') {
+    // 先让服务端把令牌版本 +1：只删本地 localStorage 对已泄露的令牌没有任何作用
+    try {
+      await logoutApi()
+    } catch (e) {
+      // 令牌已失效时登出接口也会 401，忽略即可
+    }
     userStore.clearToken()
     router.push('/login')
   } else if (command === 'password') {

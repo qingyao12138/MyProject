@@ -96,13 +96,21 @@ mybatis-plus:
       logic-delete-value: 1
       logic-not-delete-value: 0
 
+security:
+  # 受信反向代理网段；空=谁都不信。Docker 部署时由 compose 传入 172.16.0.0/12
+  trusted-proxies: ${TRUSTED_PROXIES:}
+  # 代理共享密钥：nginx 注入 X-Proxy-Secret，只有匹配时才采信转发头。
+  # 只靠网段在 Docker NAT 下无法区分"经 nginx"和"直连 8080"（来源同为网桥网关）
+  proxy-secret: ${PROXY_SECRET:}
+
 jwt:
-  # 密钥必须从环境变量注入（docker-compose 从 .env 传 JWT_SECRET）。
-  # 这里的默认值只是为了让"本地直接 mvn spring-boot:run"能起来，
-  # JwtUtil 启动时会检测到它并打 WARN；APP_SECURITY_STRICT=true 时直接拒绝启动。
-  # 为什么不能把真实密钥写在这个文件里：yml 会进 Git，任何人都能拿着它伪造 admin 令牌。
-  secret: ${JWT_SECRET:dev-only-insecure-secret-do-not-use-in-production-0123456789}
-  expiration: 86400000
+  # 密钥必须从环境变量注入，**没有默认值**：缺失时应用直接启动失败。
+  # 为什么不能留默认值：yml 会进 Git，任何拿得到源码的人都能用它伪造 admin 令牌。
+  # 生成方式：openssl rand -hex 32（64 个十六进制字符 = 32 字节）
+  secret: ${JWT_SECRET}
+  # 8 小时。测评建议缩短窗口以降低泄露令牌的可利用时长；上限由 JwtUtil 强制为 24h
+  expiration: ${JWT_EXPIRATION_MS:28800000}
+  issuer: ${JWT_ISSUER:student-rag}
 
 # RAG 检索参数
 rag:
@@ -267,7 +275,7 @@ rag:
     # 思考过程走 SSE 的 thinking 事件单独推送，不混进答案。
     # 同一道计数题实测：off ≈5s、low 13.8s、medium 19.9s、high 35.4s（不带档位的 true 更慢，
     # 曾到 97s）。9B 在这张卡上每秒约 26 token，思考长度直接决定可不可用，默认 low。
-    think-level: low
+    think-level: ${THINK_LEVEL:off}
     # 开思考时用的上下文预算。必须明显大于 fallback-num-ctx：ollama 的 num_ctx 是
     # 「提示词 + 思考 + 正文」的总预算，4096 下思考会把正文挤没，只剩推理草稿。
     think-num-ctx: 8192

@@ -56,6 +56,9 @@ public class Document {
      */
     private Long departmentId;
 
+    /** 文件内容 SHA-256（去重用）：同内容重复上传会被拒绝并告知已有文档 */
+    private String contentHash;
+
     @TableLogic
     private Integer deleted;
 }

@@ -635,7 +635,7 @@ public class RagProperties {
          * <p>
          * 想彻底关掉写 {@code off}；做对比实验时改这一行即可，不用改代码。
          */
-        private String thinkLevel = "low";
+        private String thinkLevel = "off";
 
         /**
          * 是否打开思考。{@code off} 以外的任何档位都算打开

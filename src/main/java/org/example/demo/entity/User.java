@@ -29,6 +29,12 @@ public class User {
     private LocalDateTime lockedUntil;
 
     /**
+     * 令牌版本：JWT 里带 ver，过滤器每次请求与它比对。
+     * 改密、重置密码、启用/禁用、主动登出都会 +1，从而让所有旧令牌立即失效。
+     */
+    private Integer tokenVersion;
+
+    /**
      * 所属部门。仅 DEPT_ADMIN 角色使用（部门管理员归属哪个部门）；
      * 学生/超管为 NULL。关联 departments.id。
      */

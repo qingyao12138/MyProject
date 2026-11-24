@@ -36,6 +36,12 @@ request.interceptors.response.use(
     if (error.response) {
       switch (error.response.status) {
         case 401:
+          // 登录接口的 401 是"账号或密码错误"，必须回显后端文案；
+          // 其余接口才走"登录已过期/请先登录"的分支
+          if ((error.config?.url || '').includes('/auth/login')) {
+            ElMessage.error(error.response.data?.message || '用户名或密码错误')
+            break
+          }
           // 本地有 token 说明是过期/失效，没有则是一直没登录。
           // 两种情况混用「请先登录」会让刚登录过的人以为登录没生效
           if (localStorage.getItem('token')) {
@@ -45,6 +51,7 @@ request.interceptors.response.use(
           }
           localStorage.removeItem('token')
           localStorage.removeItem('role')
+          localStorage.removeItem('permissions')
           router.push('/login')
           break
         case 403:
