@@ -208,3 +208,24 @@ CREATE TABLE IF NOT EXISTS pending_questions (
 CREATE INDEX IF NOT EXISTS idx_pending_status ON pending_questions(status);
 CREATE INDEX IF NOT EXISTS idx_pending_dept ON pending_questions(chosen_department_id, status);
 CREATE INDEX IF NOT EXISTS idx_pending_user ON pending_questions(user_id);
+
+-- =============================================================
+-- v13：咸阳师范学院真实部门种子（与 migrate-v13-department-seeds.sql 同步）
+-- 来源：官网 39 个部门子站标题，整理为 38 个部门；管理员账号需在管理页逐个创建
+-- =============================================================
+INSERT INTO departments (name, contact) VALUES
+    ('化学与化工学院', NULL), ('计算机学院', NULL), ('教育科学学院', NULL),
+    ('马克思主义学院', NULL), ('美术学院', NULL), ('数学与统计学院', NULL),
+    ('体育学院', NULL), ('文学与传播学院', NULL), ('物理与电子工程学院', NULL),
+    ('音乐学院', NULL), ('于右任书法学院', NULL), ('地理与环境学院', NULL),
+    ('设计学院', NULL), ('秦都书院', NULL),
+    ('党政办公室', NULL), ('教务处', NULL), ('科学研究处', NULL),
+    ('人事处', NULL), ('财务与资产管理处', NULL), ('后勤保障与安全保卫处', NULL),
+    ('基建处', NULL), ('审计处', NULL), ('发展规划与社会合作处', NULL),
+    ('国际交流处', NULL), ('离退休工作处', NULL), ('学生工作处', NULL),
+    ('党委组织部', NULL), ('党委宣传部', NULL), ('党委统战部', NULL),
+    ('工会委员会', NULL), ('团委', NULL), ('教学质量评估中心', NULL),
+    ('招生办公室', NULL), ('就业指导中心', NULL), ('培训教育学院', NULL),
+    ('图书馆', NULL),
+    ('附属中学', NULL), ('基础教育集团', NULL)
+ON CONFLICT (name) WHERE deleted = 0 DO NOTHING;
