@@ -49,9 +49,9 @@ spring:
       base-url: http://localhost:11434
       chat:
         model: qwen2.5:7b
-        options:
-          temperature: 0.7
-          num-ctx: 4096
+        # Spring AI 2.0：运行参数从 chat.options.* 扁平化到 chat.*（.options 中间层已移除）
+        temperature: 0.7
+        num-ctx: 4096
       embedding:
         model: bge-m3
 
@@ -63,30 +63,22 @@ spring:
       base-url: ${LLM_BASE_URL:https://api.deepseek.com}
       api-key: ${LLM_API_KEY:sk-placeholder}
       chat:
-        # 注意：Spring AI 1.0 的模型名必须放在 options.model 下，chat.model 不存在，
-        # 写错的话请求会落到默认的 gpt-4o-mini
-        options:
-          model: ${LLM_MODEL:deepseek-chat}
-          temperature: 0.7
-          # 关掉「思考」模式。火山方舟的 deepseek-v4-1-flash 默认先输出一段 reasoning_content
-          # 再给正文：一个简单问句要 8~15 秒，HyDE / 查询改写这两个"救助"环节直接超时失效，
-          # 摘要批处理更是慢到 35~70 秒/篇。设 none 后同一问句 1.4~2.4 秒返回，正文质量无差别
-          # （RAG 场景答案完全由检索到的资料约束，不需要模型自己推演）。
-          # 换成不支持该参数的供应商时删掉这一行即可（未知字段会被忽略）。
-          reasoning-effort: none
+        # Spring AI 2.0：模型名直接放 chat.model（1.0 必须放 options.model 的限制已随
+        # .options 层移除），写错时请求仍会落到官方 SDK 的默认模型，部署后留意首问
+        model: ${LLM_MODEL:deepseek-chat}
+        temperature: 0.7
+        # 关掉「思考」模式。火山方舟的 deepseek-v4-1-flash 默认先输出一段 reasoning_content
+        # 再给正文：一个简单问句要 8~15 秒，HyDE / 查询改写这两个"救助"环节直接超时失效，
+        # 摘要批处理更是慢到 35~70 秒/篇。设 none 后同一问句 1.4~2.4 秒返回，正文质量无差别
+        # （RAG 场景答案完全由检索到的资料约束，不需要模型自己推演）。
+        # 换成不支持该参数的供应商时删掉这一行即可（未知字段会被忽略）。
+        reasoning-effort: none
         # Spring AI 默认拼 /v1/chat/completions，火山方舟等平台是 /api/v3/chat/completions，
         # 统一改成不带 v1 前缀的路径：DeepSeek/DashScope/GLM/方舟/SiliconFlow 全兼容
         completions-path: /chat/completions
       # 关键：云端 embedding 必须禁用，否则会把本地 bge-m3 挤掉，每次检索都在花钱
       embedding:
         enabled: false
-
-    vectorstore:
-      pgvector:
-        initialize-schema: true
-        index-type: HNSW
-        distance-type: COSINE_DISTANCE
-        dimensions: 1024
 
 mybatis-plus:
   configuration:

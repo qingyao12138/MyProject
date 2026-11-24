@@ -1,9 +1,10 @@
 package org.example.demo.tools;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URI;
@@ -32,7 +33,7 @@ import java.util.Map;
  */
 public final class ToolUtil {
 
-    static final ObjectMapper JSON = new ObjectMapper();
+    static final ObjectMapper JSON = JsonMapper.builder().build();
 
     /** HttpClient 默认不走系统代理，127.0.0.1 不会被送进代理导致 502（Python 版踩过的坑） */
     static final HttpClient HTTP = HttpClient.newBuilder()

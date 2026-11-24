@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>3.5.0</version>
+        <version>4.1.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>org.example</groupId>
@@ -28,7 +28,7 @@
     </scm>
     <properties>
         <java.version>21</java.version>
-        <spring-ai.version>1.0.0</spring-ai.version>
+        <spring-ai.version>2.0.0</spring-ai.version>
     </properties>
 
     <dependencyManagement>
@@ -63,11 +63,17 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- MyBatis-Plus -->
+        <!-- MyBatis-Plus：Boot 4 必须用专用 boot4-starter（3.5.15+ 才兼容 Boot 4），
+             分页拦截器自 3.5.9 起拆到 jsqlparser 模块，需配套引入且版本一致 -->
         <dependency>
             <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
-            <version>3.5.7</version>
+            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+            <version>3.5.17</version>
+        </dependency>
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
+            <version>3.5.17</version>
         </dependency>
 
         <!-- Spring AI Ollama -->
@@ -86,11 +92,10 @@
             <artifactId>spring-ai-starter-model-openai</artifactId>
         </dependency>
 
-        <!-- Spring AI PGVector -->
-        <dependency>
-            <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-vector-store-pgvector</artifactId>
-        </dependency>
+        <!-- Spring AI PGVector starter：自升级 Spring AI 2.0 起移除。
+             引入过但从未使用其 VectorStore 抽象——混合检索需要 RRF 融合，
+             SQL 手写在 ChunkSearchMapper（向量以字面量经 PgVectors 传入）。
+             保留只会把 Spring AI 2.0 的 VectorStore 自动配置和它的依赖树拖进类路径。 -->
 
         <!-- JWT -->
         <dependency>
@@ -159,11 +164,12 @@
             <artifactId>spring-boot-starter-validation</artifactId>
         </dependency>
 
-        <!-- AOP：审计日志切面（@AuditLog）。starter-web 只带 spring-aop 的接口，
-             AspectJ 织入能力需要这个 starter 补齐，否则 @Aspect 不生效 -->
+        <!-- AspectJ 织入：审计日志切面（@AuditLog）。Spring Boot 4 移除了
+             spring-boot-starter-aop，@Aspect 的织入需要直接依赖 aspectjweaver
+             （版本由 Boot 4 BOM 管理）；spring-aop 本体已含在 starter-web 里 -->
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-aop</artifactId>
+            <groupId>org.aspectj</groupId>
+            <artifactId>aspectjweaver</artifactId>
         </dependency>
 
         <!-- Actuator：自动埋点 http.server.requests（每个接口的请求数/耗时/状态码），

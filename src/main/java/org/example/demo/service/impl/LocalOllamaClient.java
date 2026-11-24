@@ -1,7 +1,8 @@
 package org.example.demo.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.example.demo.config.RagProperties;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -29,7 +30,7 @@ import java.util.Map;
 /**
  * 直接走 HTTP 调 Ollama 的 /api/chat。
  * <p>
- * 为什么不复用 Spring AI 的 {@code OllamaChatModel}：Spring AI 1.0.0 的
+ * 为什么不复用 Spring AI 的 {@code OllamaChatModel}：Spring AI（1.0 与 2.0 皆然）的
  * {@code OllamaOptions} 里<b>没有 think 字段</b>，而 Qwen3.5 的思考模式必须靠请求体的
  * 顶层 {@code "think"} 开关（ollama 按模型架构元数据判断"这是思考模型"，
  * 默认 think=true，改 chat template 也拦不住 —— 实测模板里只要出现 &lt;think&gt;，
@@ -57,7 +58,7 @@ public class LocalOllamaClient {
      */
     public static final String THINKING_FLAG = "thinking";
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
     /**
      * 同步调用，思考档位取配置（主回答走这条）。返回模型输出的正文（不含思考过程）。
@@ -261,8 +262,14 @@ public class LocalOllamaClient {
     }
 
     private static ChatResponse wrap(String text, boolean thinking) {
+        // Spring AI 2.0：双参构造器已移除，公共构造路径改用 builder（thinking 标记
+        // 仍走 message properties，上层 stream 据此把思考片段与正文分开）
         Map<String, Object> metadata = thinking ? Map.of(THINKING_FLAG, true) : Map.of();
-        return new ChatResponse(List.of(new Generation(new AssistantMessage(text, metadata))));
+        AssistantMessage message = AssistantMessage.builder()
+                .content(text)
+                .properties(metadata)
+                .build();
+        return new ChatResponse(List.of(new Generation(message)));
     }
 
     /**

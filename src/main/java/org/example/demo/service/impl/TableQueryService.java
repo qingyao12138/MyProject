@@ -1,7 +1,8 @@
 package org.example.demo.service.impl;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import jakarta.annotation.PreDestroy;
@@ -74,7 +75,7 @@ public class TableQueryService {
     private static final int CELL_LIMIT = 60;
 
     /** 解析 document_tables.rows / columns 的 jsonb 文本 */
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = JsonMapper.builder().build();
 
     private final ModelGateway modelGateway;
 

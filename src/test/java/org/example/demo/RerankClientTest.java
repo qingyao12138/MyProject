@@ -1,6 +1,7 @@
 package org.example.demo;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.example.demo.client.RerankClient;
 import org.example.demo.config.RagProperties;
@@ -33,7 +34,7 @@ class RerankClientTest {
     private HttpServer server;
     private RagProperties properties;
     private RerankClient client;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = JsonMapper.builder().build();
     private final AtomicInteger hitCount = new AtomicInteger();
 
     /** 假服务收到的请求体，用于断言调用参数 */
