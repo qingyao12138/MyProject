@@ -17,6 +17,11 @@ export MSYS_NO_PATHCONV=1
 export MSYS2_ARG_CONV_EXCL="*"
 
 BASE=${BASE:-http://127.0.0.1:8080}
+# 本机若有 HTTP_PROXY（Fiddler/Clash 等），curl 会把 127.0.0.1 也交给代理，
+# 结果拿到的是代理的 502 "upstream connect failed"，看起来像后端挂了。本机地址一律绕过。
+case "$BASE" in
+  *127.0.0.1*|*localhost*) export NO_PROXY="*" no_proxy="*" ;;
+esac
 ADMIN_USER=${ADMIN_USER:-admin}
 # 口令不再给默认值（五轮审计 P1）：123456 写进交付物等于把最高权限口令公开。
 # 未设置 ADMIN_PWD 时直接报错退出——冒烟测试必须显式声明凭据来源。
@@ -33,16 +38,21 @@ ok()   { PASS=$((PASS+1)); printf '  [OK]   %s\n' "$1"; }
 bad()  { FAIL=$((FAIL+1)); printf '  [FAIL] %s  %s\n' "$1" "${2:-}"; }
 
 # 打一个接口，校验 HTTP 码与业务 code
-# $1=名称 $2=方法 $3=路径 $4=预期码 $5=额外 curl 参数（可选）
+# $1=名称 $2=方法 $3=路径 $4=预期码 $5=额外 curl 参数（可选） $6=超时秒数（可选，默认 30）
 hit() {
-  local name="$1" method="$2" path="$3" want="$4" extra="${5:-}"
+  local name="$1" method="$2" path="$3" want="$4" extra="${5:-}" tmo="${6:-30}"
   local resp code body
   resp=$(eval curl -s -o /tmp/smoke_body.$$ -w '%{http_code}' -X "$method" \
-         ${extra:+"$extra"} "$BASE$path" --max-time 30 2>/dev/null)
+         ${extra:+"$extra"} "$BASE$path" --max-time "$tmo" 2>/dev/null)
   code="$resp"
   body=$(cat /tmp/smoke_body.$$ 2>/dev/null)
   rm -f /tmp/smoke_body.$$
   if [ "$code" != "$want" ]; then
+    # 000 是 curl 自己给的码：连接失败或超过 --max-time，和业务无关
+    if [ "$code" = "000" ]; then
+      bad "$name" "HTTP 000（${tmo}s 内没有响应：服务没起，或模型冷加载慢。预热后再跑）"
+      return 1
+    fi
     bad "$name" "HTTP $code（期望 $want）${body:+ | ${body:0:120}}"
     return 1
   fi
@@ -88,8 +98,9 @@ hit "GET /api/feedback/list" GET /api/feedback/list 200 "-H '$AUTH'"
 
 echo "[8/8] 一次问答"
 if [ "$WITH_ASK" = "1" ]; then
+  # 给 180s：重启后第一次问答要加载 9B 模型 + 建连，实测 31s，30s 会误判成失败
   hit "POST /api/chat/ask" POST /api/chat/ask 200 \
-      "-H '$AUTH' -H 'Content-Type: application/json' -d '{\"question\":\"图书馆开放时间\",\"thinkLevel\":\"off\"}'"
+      "-H '$AUTH' -H 'Content-Type: application/json' -d '{\"question\":\"图书馆开放时间\",\"thinkLevel\":\"off\"}'" 180
 else
   echo "  [SKIP] 跳过（会加载模型，加 --with-ask 启用）"
 fi
