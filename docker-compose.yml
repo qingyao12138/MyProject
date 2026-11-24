@@ -62,6 +62,7 @@ services:
       - ./database/nt_02_document_summaries.sql:/docker-entrypoint-initdb.d/12-document-summaries.sql:ro
       - ./database/migrate-v12-departments.sql:/docker-entrypoint-initdb.d/13-departments.sql:ro
       - ./database/migrate-v13-department-seeds.sql:/docker-entrypoint-initdb.d/14-department-seeds.sql:ro
+      - ./database/migrate-v14-department-fixes.sql:/docker-entrypoint-initdb.d/15-department-fixes.sql:ro
       # pc_01 / pc_02 故意不挂：init.sql 已包含 document_parents 表与 parent_id 列，
       # 而 pc_01 开头是 DROP TABLE IF EXISTS document_parents，挂进来会把刚建的表删掉；
       # pc_02 是拿现有分块回填父块，空库无数据可填。两者只用于存量库升级。

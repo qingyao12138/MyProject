@@ -229,3 +229,26 @@ INSERT INTO departments (name, contact) VALUES
     ('图书馆', NULL),
     ('附属中学', NULL), ('基础教育集团', NULL)
 ON CONFLICT (name) WHERE deleted = 0 DO NOTHING;
+
+
+-- =============================================================
+-- v14：部门种子修正（与 migrate-v14-department-fixes.sql 同步）
+-- 官网 2026 年核实：补 12 个、改 2 名、合并 1 个，最终 49 个部门
+-- =============================================================
+INSERT INTO departments (name, contact) VALUES
+    ('外国语学院', NULL), ('历史文化学院', NULL), ('经济与管理学院', NULL),
+    ('纪委办公室', NULL), ('学科建设办公室', NULL), ('信息化建设办公室', NULL),
+    ('实验室管理处', NULL), ('国有资产管理处', NULL), ('继续教育学院', NULL),
+    ('档案馆', NULL), ('学报编辑部', NULL), ('附属小学', NULL)
+ON CONFLICT (name) WHERE deleted = 0 DO NOTHING;
+
+UPDATE departments SET name = '招生就业处', update_time = now()
+WHERE name = '招生办公室' AND deleted = 0
+  AND NOT EXISTS (SELECT 1 FROM departments WHERE name = '招生就业处' AND deleted = 0);
+
+UPDATE departments SET name = '培训学院', update_time = now()
+WHERE name = '培训教育学院' AND deleted = 0
+  AND NOT EXISTS (SELECT 1 FROM departments WHERE name = '培训学院' AND deleted = 0);
+
+UPDATE departments SET deleted = 1, update_time = now()
+WHERE name = '就业指导中心' AND deleted = 0;
