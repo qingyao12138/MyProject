@@ -11,7 +11,10 @@ import org.example.demo.entity.UserMemory;
 import org.example.demo.enums.IntentType;
 import org.example.demo.mapper.ChatHistoryMapper;
 import org.example.demo.mapper.DocumentChunkMapper;
+import org.example.demo.entity.Department;
+import org.example.demo.mapper.DepartmentMapper;
 import org.example.demo.mapper.DocumentMapper;
+import org.example.demo.mapper.PendingQuestionMapper;
 import org.example.demo.service.IntentService;
 import org.example.demo.service.MultiIntentService;
 import org.example.demo.service.RagService;
@@ -124,6 +127,8 @@ public class RagServiceImpl implements RagService {
     private final ChatHistoryMapper chatHistoryMapper;
     private final DocumentMapper documentMapper;
     private final DocumentChunkMapper documentChunkMapper;
+    private final PendingQuestionMapper pendingQuestionMapper;
+    private final DepartmentMapper departmentMapper;
     private final QueryCache queryCache;
     private final RagProperties ragProperties;
 
@@ -284,7 +289,8 @@ public class RagServiceImpl implements RagService {
         // 寒暄不走检索，避免「你好」被算成一个相似度极低的问题然后回一句「没找到资料」
         if (route.getIntent() == IntentType.CHITCHAT) {
             return new Prepared(sid, question, Collections.emptyList(), null, false,
-                    0, mode, IntentType.CHITCHAT, null, route.getReply(), null);
+                    0, mode, IntentType.CHITCHAT, null, route.getReply(), null,
+                    null, null);
         }
 
         // 办事诉求直接给结构化导航，比让模型复述一遍步骤更准，也更快。
@@ -292,7 +298,8 @@ public class RagServiceImpl implements RagService {
         if (route.getIntent() == IntentType.NAVIGATION && !followUp) {
             return new Prepared(sid, question, Collections.emptyList(), null, false,
                     0, mode, IntentType.NAVIGATION, route.getNavigation(),
-                    navigationAnswer(route.getNavigation()), null);
+                    navigationAnswer(route.getNavigation()), null,
+                    null, null);
         }
 
         // 长期记忆：跨会话的「我是谁、关心什么」，与本次问什么无关也带进来
@@ -347,9 +354,26 @@ public class RagServiceImpl implements RagService {
         log.debug("检索词项（含用户关注点，勿开 INFO）：{}", retrieval.terms());
 
         if (refused && !memoryAnswerable) {
+            // 建议部门线索：低置信候选分块所属文档的部门计数取最高者。
+            // 只对部门管理员上传的文档有效（历史爬取文档 department_id 为 NULL），
+            // 没有线索时为 null，前端下拉默认「交给学校统一处理」（公共池）。
+            Long suggestedDeptId = null;
+            String suggestedDeptName = null;
+            if (!retrieval.chunks().isEmpty()) {
+                List<Long> documentIds = retrieval.chunks().stream()
+                        .map(RetrievedChunk::getDocumentId)
+                        .distinct()
+                        .toList();
+                suggestedDeptId = pendingQuestionMapper.selectDepartmentByDocuments(documentIds);
+                if (suggestedDeptId != null) {
+                    Department dept = departmentMapper.selectById(suggestedDeptId);
+                    suggestedDeptName = dept == null ? null : dept.getName();
+                }
+            }
             return new Prepared(sid, question, Collections.emptyList(), null, true,
                     retrieval.costMs(), modeName(retrieval),
-                    IntentType.KNOWLEDGE, null, null, null);
+                    IntentType.KNOWLEDGE, null, null, null,
+                    suggestedDeptId, suggestedDeptName);
         }
 
         // 资料按去重后的来源编号，与 sources 顺序一致，模型标注的 [n] 才能回溯到具体文档。
@@ -377,7 +401,8 @@ public class RagServiceImpl implements RagService {
                 retrieval.costMs(), modeName(retrieval),
                 IntentType.KNOWLEDGE, null, null,
                 // 过滤指纹拼在问句后面：同问句不同过滤条件是两个不同的答案，不能共用缓存
-                answerCacheKey(question + filter.cacheKey(), priorTurns, memories, mode));
+                answerCacheKey(question + filter.cacheKey(), priorTurns, memories, mode),
+                null, null);
     }
 
     // ------------------------------------------------------------------
@@ -1053,6 +1078,8 @@ public class RagServiceImpl implements RagService {
         vo.setSessionId(prepared.sessionId);
         vo.setSources(prepared.sources);
         vo.setRefused(prepared.refused);
+        vo.setSuggestedDepartmentId(prepared.suggestedDepartmentId());
+        vo.setSuggestedDepartmentName(prepared.suggestedDepartmentName());
         vo.setRetrieveCostMs(prepared.retrieveCost);
         vo.setRetrievalMode(prepared.retrievalMode);
         vo.setIntent(prepared.intent.name());
@@ -1093,6 +1120,8 @@ public class RagServiceImpl implements RagService {
         vo.setSources(prepared.sources);
         vo.setRefused(refused);
         vo.setCached(fromCache);
+        vo.setSuggestedDepartmentId(prepared.suggestedDepartmentId());
+        vo.setSuggestedDepartmentName(prepared.suggestedDepartmentName());
         vo.setRetrieveCostMs(prepared.retrieveCost);
         vo.setRetrievalMode(prepared.retrievalMode);
         vo.setIntent(prepared.intent.name());
@@ -1198,6 +1227,8 @@ public class RagServiceImpl implements RagService {
                             IntentType intent,
                             NavigationVO navigation,
                             String presetAnswer,
-                            String answerCacheKey) {
+                            String answerCacheKey,
+                            Long suggestedDepartmentId,
+                            String suggestedDepartmentName) {
     }
 }

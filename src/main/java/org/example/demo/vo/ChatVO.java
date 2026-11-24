@@ -55,4 +55,13 @@ public class ChatVO {
      * 答案是否直接取自查询缓存。前端标注「缓存」，也便于统计命中率
      */
     private Boolean cached;
+
+    /**
+     * 拒答时的建议部门 id：从低置信候选分块所属文档的部门计数取最高者。
+     * 前端「提交给部门解答」卡片把这个部门置顶并标「建议」；
+     * 没有部门线索时为 null（下拉默认「交给学校统一处理」）。
+     */
+    private Long suggestedDepartmentId;
+
+    private String suggestedDepartmentName;
 }

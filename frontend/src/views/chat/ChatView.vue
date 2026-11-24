@@ -118,6 +118,44 @@
                   这条没有命中知识库，回答是在提示你换个问法，不代表校内没有相关规定。
                 </p>
 
+                <!-- 拒答后的部门流转入口：学生可把问题提交给相关部门解答，
+                     回答会入知识库，之后同样的问题系统直接能答 -->
+                <div v-if="msg.refused && !msg.streaming && msg.id" class="pending-box">
+                  <template v-if="!msg.pendingDone">
+                    <p class="pending-title">
+                      没找到答案？提交给相关部门解答
+                      <span v-if="msg.suggestedDepartmentName" class="pending-suggest">
+                        （检索线索提示可能是「{{ msg.suggestedDepartmentName }}」）
+                      </span>
+                    </p>
+                    <div class="pending-row">
+                      <el-select
+                        v-model="msg.pendingDeptId"
+                        size="small"
+                        clearable
+                        placeholder="选择部门（不确定就交给学校统一处理）"
+                        style="width: 280px"
+                        @visible-change="(v) => v && loadDepartments()"
+                      >
+                        <el-option
+                          v-for="d in departments"
+                          :key="d.id"
+                          :value="d.id"
+                          :label="d.id === msg.suggestedDepartmentId ? d.name + '（建议）' : d.name" />
+                      </el-select>
+                      <el-button
+                        size="small"
+                        type="primary"
+                        :loading="!!msg.pendingSubmitting"
+                        @click="submitToDept(msg)">提交</el-button>
+                    </div>
+                    <p class="pending-hint">
+                      不选部门会进入公共池，由学校统一分配。提交后可在「部门答疑」看到进展。
+                    </p>
+                  </template>
+                  <p v-else class="pending-done">✓ {{ msg.pendingMessage || '已提交，等待部门解答' }}</p>
+                </div>
+
                 <!-- 这轮带了元数据筛选：告诉用户答案范围只来自筛选后的资料 -->
                 <p v-if="msg.filterDesc" class="filter-note">
                   <el-icon :size="11"><Filter /></el-icon>
@@ -427,6 +465,8 @@ import { TopRight, Top, Bottom, Document, CopyDocument, Warning, VideoPause, Clo
 import MarkdownIt from 'markdown-it'
 import { useChatStore } from '../../stores/chat'
 import { submitAnswerFeedback } from '../../api/feedback'
+import { getDepartments } from '../../api/department'
+import { submitPendingQuestion } from '../../api/pending'
 
 const md = new MarkdownIt()
 
@@ -518,6 +558,47 @@ function send(text) {
  */
 function isLastTurn(index) {
   return index === store.messages.length - 1 && store.messages[index - 1]?.role === 'user'
+}
+
+/* ---- 部门答疑：拒答问题的提交 ---- */
+const departments = ref([])
+const deptLoaded = ref(false)
+
+/** 懒加载部门下拉：进对话页不发请求，第一次点开下拉才拉 */
+async function loadDepartments() {
+  if (deptLoaded.value) return
+  try {
+    const res = await getDepartments()
+    departments.value = res.data || []
+    deptLoaded.value = true
+  } catch (e) {
+    // 拦截器已提示；下拉为空不影响其他功能
+  }
+}
+
+/**
+ * 把这条拒答提交给部门（或公共池）。
+ * msg.pendingDeptId 为 undefined/null = 不选部门 → 公共池。
+ */
+async function submitToDept(msg) {
+  if (msg.pendingSubmitting) return
+  msg.pendingSubmitting = true
+  try {
+    const res = await submitPendingQuestion({
+      question: msg.question,
+      sessionId: store.currentSessionId,
+      historyId: msg.id,
+      suggestedDepartmentId: msg.suggestedDepartmentId || null,
+      chosenDepartmentId: msg.pendingDeptId || null
+    })
+    msg.pendingDone = true
+    msg.pendingMessage = res.data?.message || '已提交，等待部门解答'
+    ElMessage.success(msg.pendingMessage)
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    msg.pendingSubmitting = false
+  }
 }
 
 /** 取最后一轮的问题与记录 ID（重新生成/改问共用） */
@@ -1162,6 +1243,42 @@ watch(inputText, () => {
   font-size: 11.5px;
   line-height: 1.7;
   color: #9a8f78;
+}
+
+/* 拒答后的部门流转卡片：要和普通提示区分开，让人一眼看到"还能继续办" */
+.pending-box {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px dashed #cfc4a8;
+  border-radius: 10px;
+  background: #faf7ef;
+}
+.pending-title {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #6b5d3f;
+}
+.pending-suggest {
+  font-weight: 400;
+  color: #9a8f78;
+}
+.pending-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.pending-hint {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: #9a8f78;
+  line-height: 1.6;
+}
+.pending-done {
+  margin: 0;
+  font-size: 12.5px;
+  color: #4f8a5b;
 }
 
 /* 缓存提示：说明这条不是刚生成的，语气要轻，不能像警告 */

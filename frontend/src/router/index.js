@@ -38,7 +38,19 @@ const routes = [
         path: 'knowledge',
         name: 'Knowledge',
         component: () => import('../views/knowledge/KnowledgeView.vue'),
-        meta: { title: '知识库管理', requiresAdmin: true }
+        meta: { title: '知识库管理', requiresRole: ['ADMIN', 'DEPT_ADMIN'] }
+      },
+      {
+        path: 'pending',
+        name: 'PendingAnswer',
+        component: () => import('../views/departments/PendingAnswerView.vue'),
+        meta: { title: '部门答疑', requiresRole: ['ADMIN', 'DEPT_ADMIN'] }
+      },
+      {
+        path: 'departments',
+        name: 'Departments',
+        component: () => import('../views/departments/DepartmentView.vue'),
+        meta: { title: '部门管理', requiresAdmin: true }
       },
       {
         path: 'navigation',
@@ -101,7 +113,10 @@ router.beforeEach((to, from, next) => {
   } else if (to.path === '/login' && token) {
     next('/')
   } else if (to.meta.requiresAdmin && role !== 'ADMIN') {
-    // 非管理员访问管理页面，退回智能问答
+    // 仅超级管理员的页面（统计/日志/部门管理）
+    next('/chat')
+  } else if (to.meta.requiresRole && !to.meta.requiresRole.includes(role)) {
+    // 角色白名单页面（知识库/部门答疑：ADMIN 或 DEPT_ADMIN）
     next('/chat')
   } else {
     next()

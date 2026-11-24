@@ -240,6 +240,9 @@ export const useChatStore = defineStore('chat', () => {
     messages.value.push({
       role: 'ai',
       content: '',
+      // 原问题存在 ai 消息上：拒答后「提交给部门解答」需要它，历史消息回看时
+      // 也要能对这条拒答发起提交（不能用全局输入框里的最新文本）
+      question: text,
       sources: [],
       streaming: true,
       filterDesc,
@@ -271,6 +274,8 @@ export const useChatStore = defineStore('chat', () => {
         // 意图与导航条目在生成前就确定了：办事类问题不经过模型，直接返回结构化步骤
         aiMessage.intent = meta.intent
         aiMessage.navigation = meta.navigation || null
+        aiMessage.suggestedDepartmentId = meta.suggestedDepartmentId || null
+        aiMessage.suggestedDepartmentName = meta.suggestedDepartmentName || null
       },
       // 本地思考模式：思考增量只进thinkText，永不写进答案（thinkText 也不落库，
       // 后端历史里没有这段内容，刷新后消失——思考过程属于"现场演示"而不是答案的一部分）
@@ -293,6 +298,8 @@ export const useChatStore = defineStore('chat', () => {
         aiMessage.citation = result.citation || null
         aiMessage.intent = result.intent || aiMessage.intent
         aiMessage.navigation = result.navigation || aiMessage.navigation
+        aiMessage.suggestedDepartmentId = result.suggestedDepartmentId || null
+        aiMessage.suggestedDepartmentName = result.suggestedDepartmentName || null
         currentSessionId.value = result.sessionId
         sending.value = false
         controller = null

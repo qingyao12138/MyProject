@@ -18,6 +18,21 @@ public interface KnowledgeService {
     void uploadDocument(MultipartFile file, Long uploaderId, String source);
 
     /**
+     * 把一段纯文本直接入库并向量化（部门答疑的回答沉淀用）。
+     * <p>
+     * 与普通上传的区别：跳过「待审核」状态直接发布（管理员回答即终稿），
+     * 不走文件解析（文本已经是成品），切分/向量化/摘要与普通文档同一套管线，
+     * 保证问答沉淀的知识在检索侧和普通文档无差别。
+     *
+     * @param filename     展示用文件名（如「部门答疑_教务处_2026-11-24」）
+     * @param text         问答正文（问 + 答）
+     * @param uploaderId   录入人（回答的管理员）
+     * @param departmentId 归属部门（回答者部门；超管代答时为 NULL）
+     * @return 新文档 id（用于 pending_questions.document_id 溯源）
+     */
+    Long ingestTextDocument(String filename, String text, Long uploaderId, Long departmentId);
+
+    /**
      * 分页获取文档列表。
      * <p>
      * 库里 2 万篇文档，原实现一次 selectList 全量返回（约 4~6MB JSON），

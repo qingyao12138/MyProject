@@ -148,21 +148,7 @@ import { ElMessage, ElNotification } from 'element-plus'
 
 /** 页面标题：只有问答页会被后台完成提醒改写，其余页面保持默认 */
 const BASE_TITLE = '校园知问 · 咸阳师范学院智能问答'
-import {
-  EditPen,
-  ArrowRight,
-  Guide,
-  Collection,
-  Folder,
-  DataAnalysis,
-  TrendCharts,
-  Tickets,
-  Monitor,
-  Comment,
-  Fold,
-  Expand,
-  MoreFilled
-} from '@element-plus/icons-vue'
+import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -207,8 +193,14 @@ const toolNav = computed(() => {
     { path: '/memory', label: '我的记忆', icon: Collection },
     { path: '/feedback', label: '意见反馈', icon: Comment }
   ]
-  if (userStore.isAdmin()) {
+  // 部门管理员：本部门答疑 + 知识库管理（上传本部门资料）
+  if (userStore.isAdmin() || userStore.role === 'DEPT_ADMIN') {
+    base.push({ path: '/pending', label: '部门答疑', icon: ChatLineSquare })
     base.push({ path: '/knowledge', label: '知识库管理', icon: Folder })
+  }
+  // 超级管理员专属：部门清单与账号、全局运营数据
+  if (userStore.isAdmin()) {
+    base.push({ path: '/departments', label: '部门管理', icon: OfficeBuilding })
     base.push({ path: '/statistics', label: '数据统计', icon: DataAnalysis })
     base.push({ path: '/answer-feedback', label: '评价看板', icon: TrendCharts })
     base.push({ path: '/operation-logs', label: '操作日志', icon: Tickets })
@@ -221,7 +213,8 @@ const initial = computed(() => (userStore.userInfo?.username || '用').slice(0, 
 
 const userMeta = computed(() => {
   const info = userStore.userInfo
-  const role = userStore.isAdmin() ? '管理员' : '学生'
+  const role = userStore.isAdmin() ? '管理员'
+    : (userStore.role === 'DEPT_ADMIN' ? '部门管理员' : '学生')
   return info?.studentNumber ? `${role} · ${info.studentNumber}` : role
 })
 

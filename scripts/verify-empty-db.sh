@@ -42,6 +42,7 @@ docker run -d --name "$NAME" \
   -v "$PWD/database/migrate-v11-document-dates.sql:/docker-entrypoint-initdb.d/10-document-dates.sql:ro" \
   -v "$PWD/database/nt_01_document_tables.sql:/docker-entrypoint-initdb.d/11-document-tables.sql:ro" \
   -v "$PWD/database/nt_02_document_summaries.sql:/docker-entrypoint-initdb.d/12-document-summaries.sql:ro" \
+  -v "$PWD/database/migrate-v12-departments.sql:/docker-entrypoint-initdb.d/13-departments.sql:ro" \
   pgvector/pgvector:pg16 >/dev/null || { echo "[FAIL] 容器启动失败"; exit 1; }
 
 echo "[2/4] 等待初始化脚本执行完成"
@@ -69,7 +70,7 @@ q() { docker exec "$NAME" psql -U postgres -d student_rag -tAc "$1" 2>/dev/null 
 echo "[3/4] 检查表"
 for t in users chat_history operation_log documents document_chunks document_parents \
          user_memory answer_feedback document_tables document_summaries roles user_roles \
-         navigation feedback; do
+         navigation feedback departments pending_questions; do
   v=$(q "SELECT to_regclass('public.$t') IS NOT NULL;")
   if [ "$v" = "t" ]; then printf '  [OK]   %s\n' "$t"
   else printf '  [FAIL] %s 不存在\n' "$t"; FAIL=$((FAIL+1)); fi
@@ -91,6 +92,10 @@ check_col operation_log  module           "审计写入"
 check_col operation_log  ip               "审计写入"
 check_col document_chunks parent_id      "父块窗口"
 check_col document_tables rows           "NL2SQL"
+check_col users           department_id  "部门管理员归属"
+check_col documents       department_id  "文档部门标记"
+check_col pending_questions question     "待解答问题"
+check_col pending_questions status       "待解答流转"
 
 echo
 echo "============================================"

@@ -569,7 +569,8 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
     /**
      * 结构化切分，识别不到条文结构时回退到段落切分
      */
-    private List<String> splitText(String text, String title) {
+    @Override
+    public List<String> splitText(String text, String title) {
         List<String> lines = normalizeLines(text);
         List<String> structured = splitByStructure(lines, title);
 

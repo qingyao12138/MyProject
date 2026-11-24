@@ -167,6 +167,13 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         document.setSource(source == null || source.isBlank() ? "用户上传" : source);
         document.setStatus(0); // 待审核
         document.setUploaderId(uploaderId);
+        // 部门打标：部门管理员上传的文件自动归属本部门（超管/学生为 NULL）。
+        // 用途：待解答问题的建议部门线索（拒答时按候选文档部门计数）+ 部门管理页统计。
+        // 不影响检索可见性——知识库对全校共享。
+        User uploader = uploaderId == null ? null : userMapper.selectById(uploaderId);
+        if (uploader != null) {
+            document.setDepartmentId(uploader.getDepartmentId());
+        }
         documentMapper.insert(document);
 
         // 2. 解析文档，提取文本并切分（Excel/PDF 表格类文档同时产出结构化表格）
@@ -203,6 +210,40 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         }
 
         log.info("文档上传完成，文档ID：{}，分块数：{}", document.getId(), chunks.size());
+    }
+
+    @Override
+    @Transactional
+    public Long ingestTextDocument(String filename, String text, Long uploaderId, Long departmentId) {
+        Document document = new Document();
+        document.setFilename(filename);
+        document.setSource("部门答疑");
+        // 直接发布：部门管理员的回答是终稿，不再走「待审核 → 向量化」两步
+        document.setStatus(1);
+        document.setUploaderId(uploaderId);
+        document.setDepartmentId(departmentId);
+        documentMapper.insert(document);
+
+        // 与普通文档同一套切分/父块/向量化/摘要管线：问答沉淀出来的分块
+        // 在检索侧和普通文档没有任何区别，这才是"回答加入数据库"的完整含义
+        List<String> chunks = documentParseService.splitText(text, filename);
+        List<Long> chunkIds = new ArrayList<>(chunks.size());
+        for (String content : chunks) {
+            DocumentChunk chunk = new DocumentChunk();
+            chunk.setDocumentId(document.getId());
+            chunk.setContent(content);
+            documentChunkMapper.insert(chunk);
+            chunkIds.add(chunk.getId());
+            chunkSearchMapper.updateTsv(chunk.getId(), tokenizer.indexText(content));
+        }
+        saveParents(document.getId(), chunks, chunkIds);
+
+        vectorizeDocument(document.getId());
+        summarizeQuietly(document.getId());
+
+        log.info("答疑文本入库完成：{}，文档ID：{}，分块数：{}",
+                filename, document.getId(), chunks.size());
+        return document.getId();
     }
 
     /**

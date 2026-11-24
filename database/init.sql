@@ -166,3 +166,45 @@ INSERT INTO users (username, password, student_number, email, status)
 VALUES ('admin', '$2b$10$ezMnKuSVgTB02mrApWAat.7eV5trzVpW.uh2ingnNwn6RLkQ069S2', NULL, 'admin@example.com', 1);
 
 INSERT INTO user_roles (user_id, role_id) VALUES (1, 3);
+
+-- =============================================================
+-- v12：部门权限分化 + 待解答问题流转（与 migrate-v12-departments.sql 保持一致；
+-- 本文件是空库全量路径，迁移文件是存量库升级路径，两边 DDL 必须同步）
+-- =============================================================
+CREATE TABLE IF NOT EXISTS departments (
+    id BIGSERIAL PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    contact VARCHAR(100),
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    deleted INT DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_departments_name ON departments(name) WHERE deleted = 0;
+
+INSERT INTO roles (name)
+SELECT 'DEPT_ADMIN'
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'DEPT_ADMIN');
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS department_id BIGINT REFERENCES departments(id);
+
+ALTER TABLE documents ADD COLUMN IF NOT EXISTS department_id BIGINT REFERENCES departments(id);
+CREATE INDEX IF NOT EXISTS idx_documents_department ON documents(department_id);
+
+CREATE TABLE IF NOT EXISTS pending_questions (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id),
+    session_id VARCHAR(64),
+    history_id BIGINT,
+    question TEXT NOT NULL,
+    suggested_department_id BIGINT REFERENCES departments(id),
+    chosen_department_id BIGINT REFERENCES departments(id),
+    status INT DEFAULT 0,
+    answer TEXT,
+    answered_by BIGINT REFERENCES users(id),
+    answered_at TIMESTAMP,
+    document_id BIGINT,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_pending_status ON pending_questions(status);
+CREATE INDEX IF NOT EXISTS idx_pending_dept ON pending_questions(chosen_department_id, status);
+CREATE INDEX IF NOT EXISTS idx_pending_user ON pending_questions(user_id);

@@ -16,6 +16,15 @@ public interface DocumentParseService {
     ParseResult parseDocument(MultipartFile file);
 
     /**
+     * 纯文本切分（部门答疑回答入库用）：与文档解析共用同一套「结构优先」规则，
+     * 保证问答沉淀出来的分块和普通文档分块在检索侧无差别。
+     *
+     * @param text  待切分文本
+     * @param title 块头前缀（可为空）
+     */
+    List<String> splitText(String text, String title);
+
+    /**
      * @param chunks 检索用分块
      * @param tables 结构化表格，无表格文档为空列表
      */

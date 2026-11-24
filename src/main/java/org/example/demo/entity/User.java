@@ -28,6 +28,12 @@ public class User {
     /** 锁定截止时间，NULL 表示未锁定 */
     private LocalDateTime lockedUntil;
 
+    /**
+     * 所属部门。仅 DEPT_ADMIN 角色使用（部门管理员归属哪个部门）；
+     * 学生/超管为 NULL。关联 departments.id。
+     */
+    private Long departmentId;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 

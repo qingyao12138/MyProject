@@ -47,6 +47,15 @@ public class Document {
      */
     private String sourceUrl;
 
+    /**
+     * 归属部门。部门管理员上传时自动打标（取上传者的 department_id）；
+     * 超管/学生上传与历史爬取文档为 NULL。
+     * <p>
+     * 语义：仅"知识归属 + 上传权限边界"，不控制检索可见性——知识库对全校共享，
+     * 学生搜索不受部门限制。待解答问题的"suggested_department"线索也来自这里。
+     */
+    private Long departmentId;
+
     @TableLogic
     private Integer deleted;
 }

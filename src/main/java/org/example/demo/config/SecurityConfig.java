@@ -46,7 +46,16 @@ public class SecurityConfig {
                         // 依赖是否齐（bge-m3 缺失时整个问答链路会静默 400）
                         .requestMatchers("/api/health").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/knowledge/**").hasRole("ADMIN")
+                        // 知识库：超级管理员与部门管理员都可上传/查看本部门资料
+                        // （部门管理员只能管本部门的——上传自动打部门标，见 KnowledgeServiceImpl）
+                        .requestMatchers("/api/knowledge/**").hasAnyRole("ADMIN", "DEPT_ADMIN")
+                        // 部门清单：读对所有登录用户开放（学生提交待解答时选部门），
+                        // 写（含创建部门管理员账号）仅超级管理员
+                        .requestMatchers(HttpMethod.GET, "/api/departments/**").authenticated()
+                        .requestMatchers("/api/departments/**").hasRole("ADMIN")
+                        // 待解答问题：提交/查看/回答的角色判定在 Service 内（ADMIN 全部 /
+                        // DEPT_ADMIN 本部门+公共池 / 学生只看自己），这里只要求登录
+                        .requestMatchers("/api/pending-questions/**").authenticated()
                         .requestMatchers("/api/statistics/**").hasRole("ADMIN")
                         // 审计日志含操作人、IP、失败原因，属敏感运营数据，仅管理员可查
                         .requestMatchers("/api/operation-logs/**").hasRole("ADMIN")
