@@ -13,6 +13,7 @@ import org.example.demo.mapper.UserMapper;
 import org.example.demo.mapper.DepartmentMapper;
 import org.example.demo.mapper.RoleMapper;
 import org.example.demo.mapper.UserRoleMapper;
+import org.example.demo.service.PermissionService;
 import org.example.demo.service.UserService;
 import org.example.demo.util.JwtUtil;
 import org.example.demo.vo.LoginVO;
@@ -43,6 +44,7 @@ public class UserServiceImpl implements UserService {
     private final JwtUtil jwtUtil;
     private final RoleMapper roleMapper;
     private final DepartmentMapper departmentMapper;
+    private final PermissionService permissionService;
 
     /** 用户管理页允许创建的角色（学生也可由超管建，便于批量导入） */
     private static final Set<String> MANAGED_ROLES = Set.of(
@@ -100,6 +102,8 @@ public class UserServiceImpl implements UserService {
         vo.setUsername(user.getUsername());
         vo.setRole(role);
         vo.setToken(token);
+        vo.setPermissions(permissionService.effectivePermissions(user.getId(), role)
+                .stream().toList());
         return vo;
     }
 
@@ -194,6 +198,11 @@ public class UserServiceImpl implements UserService {
         vo.setEmail(user.getEmail());
         vo.setStatus(user.getStatus());
         vo.setCreateTime(user.getCreateTime());
+        List<String> roles = userMapper.selectRoleNamesByUserId(userId);
+        String role = roles.isEmpty() ? "STUDENT" : roles.get(0);
+        vo.setRoleName(role);
+        vo.setPermissions(permissionService.effectivePermissions(userId, role)
+                .stream().toList());
         return vo;
     }
     /* ---------------- 用户管理 ---------------- */

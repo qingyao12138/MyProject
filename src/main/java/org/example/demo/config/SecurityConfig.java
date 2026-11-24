@@ -45,43 +45,76 @@ public class SecurityConfig {
                         // 健康检查必须匿名可访问：监控探活拿不到 token，部署脚本也用它判断
                         // 依赖是否齐（bge-m3 缺失时整个问答链路会静默 400）
                         .requestMatchers("/api/health").permitAll()
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        // 知识库：超级管理员与部门管理员都可上传/查看本部门资料
-                        // （部门管理员只能管本部门的——上传自动打部门标，见 KnowledgeServiceImpl）
-                        // 知识库按动作分权：教师只读+上传（待审）、审核员可审核、删除仅超管。
-                        // 具体路径规则必须在通配规则之前——requestMatchers 按声明顺序匹配
-                        .requestMatchers(HttpMethod.DELETE, "/api/knowledge/**").hasRole("ADMIN")
+                        // ============================================================
+                        // 从这里开始全部按权限点判定（PERM:xxx），不再写死角色。
+                        // authority 由 JwtAuthenticationFilter 每次请求从库里加载
+                        // （角色继承 ∪ 账号授予 − 账号收回），权限配置页保存即生效。
+                        // 超级管理员在加载时拿到全部权限码，因此以下规则对超管恒通过。
+                        //
+                        // 具体路径必须写在通配规则之前——requestMatchers 按声明顺序匹配，
+                        // 顺序写反会让"删除文档"落到"查看知识库"的规则上。
+                        // ============================================================
+                        .requestMatchers("/api/admin/permissions/**")
+                                .hasAuthority("PERM:permission:manage")
+                        // 权限配置页的「账号权限」标签要选人，需要账号列表；
+                        // 只给配置权限而无账号管理权的人也应能读到列表（写入仍归 user:manage）
+                        .requestMatchers(HttpMethod.GET, "/api/admin/users", "/api/admin/users/**")
+                                .hasAnyAuthority("PERM:user:manage", "PERM:permission:manage")
+                        .requestMatchers("/api/admin/**").hasAuthority("PERM:user:manage")
+                        // 知识库按动作分权
+                        .requestMatchers(HttpMethod.DELETE, "/api/knowledge/**")
+                                .hasAuthority("PERM:knowledge:delete")
                         .requestMatchers(HttpMethod.POST, "/api/knowledge/upload")
-                                .hasAnyRole("ADMIN", "REVIEWER", "DEPT_ADMIN", "TEACHER")
+                                .hasAuthority("PERM:knowledge:upload")
                         .requestMatchers(HttpMethod.PUT, "/api/knowledge/review/**")
-                                .hasAnyRole("ADMIN", "REVIEWER", "DEPT_ADMIN")
-                        .requestMatchers(HttpMethod.POST, "/api/knowledge/**").hasRole("ADMIN")
+                                .hasAuthority("PERM:knowledge:review")
+                        // 重建索引 / 清缓存 / 重算摘要：破坏力接近删除，单独一个权限点
+                        .requestMatchers(HttpMethod.POST, "/api/knowledge/**")
+                                .hasAuthority("PERM:knowledge:manage")
                         .requestMatchers(HttpMethod.GET, "/api/knowledge/**")
-                                .hasAnyRole("ADMIN", "REVIEWER", "DEPT_ADMIN", "TEACHER")
-                        // 部门清单：读对所有登录用户开放（学生提交待解答时选部门），
-                        // 写（含创建部门管理员账号）仅超级管理员
+                                .hasAuthority("PERM:knowledge:view")
+                        // 问答与会话：撤销 chat:ask 后提问会被拦（顶栏 model-info 不拦，
+                        // 它只是展示模型名，取不到也不影响功能）
+                        .requestMatchers(HttpMethod.POST, "/api/chat/ask", "/api/chat/stream")
+                                .hasAuthority("PERM:chat:ask")
+                        .requestMatchers("/api/chat/history", "/api/chat/session/**")
+                                .hasAuthority("PERM:chat:history")
+                        .requestMatchers("/api/memory/**").hasAuthority("PERM:memory:view")
+                        .requestMatchers(HttpMethod.GET, "/api/navigation/**")
+                                .hasAuthority("PERM:nav:view")
+                        .requestMatchers(HttpMethod.POST, "/api/feedback/**")
+                                .hasAuthority("PERM:feedback:submit")
+                        // 部门清单：读对所有登录用户开放（学生提交待解答时选部门）
                         .requestMatchers(HttpMethod.GET, "/api/departments/**").authenticated()
-                        .requestMatchers("/api/departments/**").hasRole("ADMIN")
-                        // 待解答问题：提交/查看/回答的角色判定在 Service 内（ADMIN 全部 /
-                        // DEPT_ADMIN 本部门+公共池 / 学生只看自己），这里只要求登录
+                        .requestMatchers("/api/departments/**").hasAuthority("PERM:dept:manage")
+                        // 待解答：提交需要 pending:submit；回答/关闭需要 pending:answer；
+                        // 列表的数据范围（全部 / 本部门+公共池 / 只看自己）在 Service 内判定
+                        .requestMatchers(HttpMethod.POST, "/api/pending-questions",
+                                "/api/pending-questions/").hasAuthority("PERM:pending:submit")
+                        .requestMatchers(HttpMethod.PUT, "/api/pending-questions/**")
+                                .hasAuthority("PERM:pending:answer")
                         .requestMatchers("/api/pending-questions/**").authenticated()
-                        .requestMatchers("/api/statistics/**").hasAnyRole("ADMIN", "AUDITOR")
-                        // 审计日志含操作人、IP、失败原因，属敏感运营数据，仅管理员可查
-                        .requestMatchers("/api/operation-logs/**").hasAnyRole("ADMIN", "AUDITOR")
-                        // 运行时指标（内存/CPU/接口耗时分布）同样只给管理员看
-                        .requestMatchers("/api/system/**").hasAnyRole("ADMIN", "AUDITOR")
-                        // 办事导航：学生可查，增删改仅管理员
-                        .requestMatchers(HttpMethod.POST, "/api/navigation/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT, "/api/navigation/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.DELETE, "/api/navigation/**").hasRole("ADMIN")
-                        // 反馈列表按角色过滤数据（管理员看全部，学生只看自己），处理动作仅管理员
-                        .requestMatchers(HttpMethod.PUT, "/api/feedback/handle/**").hasRole("ADMIN")
-                        // 答案评价看板、缺口清单、差评明细都属于运营数据，学生不能看。
+                        .requestMatchers("/api/statistics/**").hasAuthority("PERM:stats:view")
+                        // 审计日志含操作人、IP、失败原因，属敏感运营数据
+                        .requestMatchers("/api/operation-logs/**").hasAuthority("PERM:log:view")
+                        // 运行时指标（内存/CPU/接口耗时分布）
+                        .requestMatchers("/api/system/**").hasAuthority("PERM:system:view")
+                        // 办事导航：学生可查，增删改需 nav:manage
+                        .requestMatchers(HttpMethod.POST, "/api/navigation/**")
+                                .hasAuthority("PERM:nav:manage")
+                        .requestMatchers(HttpMethod.PUT, "/api/navigation/**")
+                                .hasAuthority("PERM:nav:manage")
+                        .requestMatchers(HttpMethod.DELETE, "/api/navigation/**")
+                                .hasAuthority("PERM:nav:manage")
+                        // 反馈列表按角色过滤数据（管理员看全部，学生只看自己），处理动作需权限
+                        .requestMatchers(HttpMethod.PUT, "/api/feedback/handle/**")
+                                .hasAuthority("PERM:feedback:handle")
+                        // 答案评价看板、缺口清单、差评明细都属于运营数据。
                         // 提交评价和查"我评过什么"是所有登录用户都能做的
                         .requestMatchers(HttpMethod.GET,
                                 "/api/feedback/answer/stats",
                                 "/api/feedback/answer/gaps",
-                                "/api/feedback/answer/recent").hasAnyRole("ADMIN", "AUDITOR")
+                                "/api/feedback/answer/recent").hasAuthority("PERM:feedback:view")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(ex -> ex

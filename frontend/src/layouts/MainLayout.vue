@@ -148,7 +148,7 @@ import { ElMessage, ElNotification } from 'element-plus'
 
 /** 页面标题：只有问答页会被后台完成提醒改写，其余页面保持默认 */
 const BASE_TITLE = '校园知问 · 咸阳师范学院智能问答'
-import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding, User } from '@element-plus/icons-vue'
+import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding, User, Key } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -193,26 +193,34 @@ const toolNav = computed(() => {
     { path: '/memory', label: '我的记忆', icon: Collection },
     { path: '/feedback', label: '意见反馈', icon: Comment }
   ]
-  const role = userStore.role
-  // 部门答疑：部门管理员与超管
-  if (userStore.isAdmin() || role === 'DEPT_ADMIN') {
+  // 菜单按权限点渲染，而不是按角色名：权限配置页把某项授给谁，谁的菜单就出现
+  // 对应入口。同一角色的人可以因为账号级授权看到不同菜单（这是本功能的意义）。
+  if (userStore.has('pending:answer')) {
     base.push({ path: '/pending', label: '部门答疑', icon: ChatLineSquare })
   }
-  // 知识库：教师只读+上传、审核员审核、部门管理员上传本部门
-  if (userStore.isAdmin() || ['DEPT_ADMIN', 'REVIEWER', 'TEACHER'].includes(role)) {
+  if (userStore.has('knowledge:view')) {
     base.push({ path: '/knowledge', label: '知识库管理', icon: Folder })
   }
-  // 运营数据（只读）：观察员与超管
-  if (userStore.isAdmin() || role === 'AUDITOR') {
+  if (userStore.has('stats:view')) {
     base.push({ path: '/statistics', label: '数据统计', icon: DataAnalysis })
+  }
+  if (userStore.has('feedback:view')) {
     base.push({ path: '/answer-feedback', label: '评价看板', icon: TrendCharts })
+  }
+  if (userStore.has('log:view')) {
     base.push({ path: '/operation-logs', label: '操作日志', icon: Tickets })
+  }
+  if (userStore.has('system:view')) {
     base.push({ path: '/system', label: '系统状态', icon: Monitor })
   }
-  // 超级管理员专属：部门与账号管理
-  if (userStore.isAdmin()) {
+  if (userStore.has('dept:manage')) {
     base.push({ path: '/departments', label: '部门管理', icon: OfficeBuilding })
+  }
+  if (userStore.has('user:manage')) {
     base.push({ path: '/users', label: '用户管理', icon: User })
+  }
+  if (userStore.has('permission:manage')) {
+    base.push({ path: '/permissions', label: '权限配置', icon: Key })
   }
   return base
 })

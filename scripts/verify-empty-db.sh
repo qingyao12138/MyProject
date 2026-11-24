@@ -70,7 +70,8 @@ q() { docker exec "$NAME" psql -U postgres -d student_rag -tAc "$1" 2>/dev/null 
 echo "[3/4] 检查表"
 for t in users chat_history operation_log documents document_chunks document_parents \
          user_memory answer_feedback document_tables document_summaries roles user_roles \
-         navigation feedback departments pending_questions; do
+         navigation feedback departments pending_questions \
+         permissions role_permissions user_permissions; do
   v=$(q "SELECT to_regclass('public.$t') IS NOT NULL;")
   if [ "$v" = "t" ]; then printf '  [OK]   %s\n' "$t"
   else printf '  [FAIL] %s 不存在\n' "$t"; FAIL=$((FAIL+1)); fi

@@ -38,25 +38,31 @@ const routes = [
         path: 'knowledge',
         name: 'Knowledge',
         component: () => import('../views/knowledge/KnowledgeView.vue'),
-        meta: { title: '知识库管理', requiresRole: ['ADMIN', 'REVIEWER', 'DEPT_ADMIN', 'TEACHER'] }
+        meta: { title: '知识库管理', requiresPerm: 'knowledge:view' }
       },
       {
         path: 'pending',
         name: 'PendingAnswer',
         component: () => import('../views/departments/PendingAnswerView.vue'),
-        meta: { title: '部门答疑', requiresRole: ['ADMIN', 'DEPT_ADMIN'] }
+        meta: { title: '部门答疑', requiresPerm: 'pending:answer' }
       },
       {
         path: 'departments',
         name: 'Departments',
         component: () => import('../views/departments/DepartmentView.vue'),
-        meta: { title: '部门管理', requiresAdmin: true }
+        meta: { title: '部门管理', requiresPerm: 'dept:manage' }
       },
       {
         path: 'users',
         name: 'Users',
         component: () => import('../views/system/UserManageView.vue'),
-        meta: { title: '用户管理', requiresAdmin: true }
+        meta: { title: '用户管理', requiresPerm: 'user:manage' }
+      },
+      {
+        path: 'permissions',
+        name: 'Permissions',
+        component: () => import('../views/system/PermissionView.vue'),
+        meta: { title: '权限配置', requiresPerm: 'permission:manage' }
       },
       {
         path: 'navigation',
@@ -80,25 +86,25 @@ const routes = [
         path: 'statistics',
         name: 'Statistics',
         component: () => import('../views/statistics/StatisticsView.vue'),
-        meta: { title: '数据统计', requiresRole: ['ADMIN', 'AUDITOR'] }
+        meta: { title: '数据统计', requiresPerm: 'stats:view' }
       },
       {
         path: 'answer-feedback',
         name: 'AnswerFeedback',
         component: () => import('../views/feedback/AnswerFeedbackView.vue'),
-        meta: { title: '评价看板', requiresRole: ['ADMIN', 'AUDITOR'] }
+        meta: { title: '评价看板', requiresPerm: 'feedback:view' }
       },
       {
         path: 'operation-logs',
         name: 'OperationLog',
         component: () => import('../views/system/OperationLogView.vue'),
-        meta: { title: '操作日志', requiresRole: ['ADMIN', 'AUDITOR'] }
+        meta: { title: '操作日志', requiresPerm: 'log:view' }
       },
       {
         path: 'system',
         name: 'SystemStatus',
         component: () => import('../views/system/SystemStatusView.vue'),
-        meta: { title: '系统状态', requiresRole: ['ADMIN', 'AUDITOR'] }
+        meta: { title: '系统状态', requiresPerm: 'system:view' }
       }
     ]
   }
@@ -113,16 +119,24 @@ const router = createRouter({
 router.beforeEach((to, from, next) => {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('role')
+  let perms = []
+  try {
+    perms = JSON.parse(localStorage.getItem('permissions') || '[]')
+  } catch (e) {
+    perms = []
+  }
 
   if (to.meta.requiresAuth !== false && !token) {
     next('/login')
   } else if (to.path === '/login' && token) {
     next('/')
+  } else if (to.meta.requiresPerm && !perms.includes(to.meta.requiresPerm)) {
+    // 按权限点拦页面：菜单藏起来只是体验，直接敲 URL 也进不去
+    next('/chat')
   } else if (to.meta.requiresAdmin && role !== 'ADMIN') {
-    // 仅超级管理员的页面（统计/日志/部门管理）
+    // 兼容旧标记（当前路由已全部改为 requiresPerm）
     next('/chat')
   } else if (to.meta.requiresRole && !to.meta.requiresRole.includes(role)) {
-    // 角色白名单页面（知识库/部门答疑：ADMIN 或 DEPT_ADMIN）
     next('/chat')
   } else {
     next()

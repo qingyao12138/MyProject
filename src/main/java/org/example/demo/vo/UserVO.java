@@ -20,4 +20,7 @@ public class UserVO {
     /** 归属部门（仅部门管理员有值），用户管理页联表带出 */
     private Long departmentId;
     private String departmentName;
+
+    /** 有效权限码（角色继承 + 账号授予 − 账号收回），前端菜单与按钮据此渲染 */
+    private java.util.List<String> permissions;
 }

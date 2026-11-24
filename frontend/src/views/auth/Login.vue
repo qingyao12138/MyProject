@@ -92,7 +92,7 @@ async function handleLogin() {
   loading.value = true
   try {
     const res = await login(form)
-    userStore.setToken(res.data.token, res.data.role)
+    userStore.setToken(res.data.token, res.data.role, res.data.permissions || [])
     ElMessage.success('登录成功')
     router.push('/')
   } catch (error) {

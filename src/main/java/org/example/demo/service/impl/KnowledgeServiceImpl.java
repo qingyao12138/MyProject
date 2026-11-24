@@ -222,16 +222,22 @@ public class KnowledgeServiceImpl implements KnowledgeService {
      * 历史爬取文档的 department_id 为 NULL——部门管理员一律无权操作，归超管管。
      */
     private void requireDocumentPermission(Document document, Long operatorId, String role) {
-        // 审核员的职责就是审核全库内容，不受部门归属限制；删除接口在
-        // SecurityConfig 已限定仅 ADMIN，本方法无需区分审核与删除
-        if ("ADMIN".equals(role) || "REVIEWER".equals(role)) {
+        if ("ADMIN".equals(role)) {
             return;
         }
-        if (!"DEPT_ADMIN".equals(role)) {
+        var operator = operatorId == null ? null : userMapper.selectById(operatorId);
+        if (operator == null) {
             throw new IllegalArgumentException("无权操作文档");
         }
-        Long deptId = operatorId == null ? null : userMapper.selectById(operatorId).getDepartmentId();
-        if (deptId == null || !deptId.equals(document.getDepartmentId())) {
+        // 判定依据是「有没有部门归属」，而不是角色名：
+        // 审核员/教师/被单独授权的账号不绑部门 → 全局视角，可操作全库；
+        // 部门管理员绑定部门 → 只能操作本部门上传的文档（历史爬取文档 dept 为 NULL，
+        // 一律无权，归超管）。
+        // 用部门字段而非角色名，是为了让权限配置页的账号级授权真正生效。
+        if (operator.getDepartmentId() == null) {
+            return;
+        }
+        if (!operator.getDepartmentId().equals(document.getDepartmentId())) {
             throw new IllegalArgumentException("只能操作本部门上传的文档");
         }
     }

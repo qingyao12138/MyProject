@@ -9,7 +9,7 @@
         </p>
       </div>
 
-      <div class="panel-actions">
+      <div v-if="canUpload" class="panel-actions">
         <el-upload
           :show-file-list="false"
           :before-upload="beforeUpload"
@@ -168,12 +168,12 @@ import { getDocumentList, uploadDocument, reviewDocument, deleteDocument } from 
 import { useUserStore } from '../../stores/user'
 import { getAnswerFeedbackGaps } from '../../api/feedback'
 
-// 角色能力：教师只读+上传；审核员可审核不可删；部门管理员可审核本部门；
-// 删除仅超管（后端 SecurityConfig 同样按此限制，前端只是隐藏入口）
+// 按钮按权限点显示（与后端 SecurityConfig 的 PERM: 规则一一对应）。
+// 前端隐藏只是体验，越权请求仍会被后端 403 —— 即使有人改 localStorage 把按钮改出来。
 const userStore = useUserStore()
-const canReview = computed(() =>
-  ['ADMIN', 'REVIEWER', 'DEPT_ADMIN'].includes(userStore.role))
-const canDelete = computed(() => userStore.role === 'ADMIN')
+const canReview = computed(() => userStore.has('knowledge:review'))
+const canDelete = computed(() => userStore.has('knowledge:delete'))
+const canUpload = computed(() => userStore.has('knowledge:upload'))
 
 const loading = ref(false)
 const uploading = ref(false)

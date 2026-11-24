@@ -11,6 +11,7 @@ import org.example.demo.mapper.DepartmentMapper;
 import org.example.demo.mapper.PendingQuestionMapper;
 import org.example.demo.mapper.UserMapper;
 import org.example.demo.service.KnowledgeService;
+import org.example.demo.service.PermissionService;
 import org.example.demo.service.PendingQuestionService;
 import org.example.demo.vo.PendingQuestionVO;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,12 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
     private final DepartmentMapper departmentMapper;
     private final UserMapper userMapper;
     private final KnowledgeService knowledgeService;
+    /**
+     * 回答权限改为按权限点判定，不再按角色名硬编码：
+     * 只有这样「给某个账号单独授予 pending:answer」才会真的生效，
+     * 否则权限配置页上的账号级授权会变成一张写着好看的空头支票。
+     */
+    private final PermissionService permissionService;
 
     @Override
     public boolean submit(Long userId, SubmitQuestionRequest request) {
@@ -70,14 +77,14 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
     public Page<PendingQuestionVO> list(Long userId, String role, Long departmentId,
                                         Integer status, int page, int size) {
         String scope;
+        boolean canAnswer = permissionService.hasPermission(userId, role, "pending:answer");
         if ("ADMIN".equals(role)) {
             scope = "ADMIN";
-        } else if ("DEPT_ADMIN".equals(role)) {
-            if (departmentId == null) {
-                throw new IllegalStateException("部门管理员未绑定部门，联系超级管理员");
-            }
+        } else if (canAnswer && departmentId != null) {
+            // 有答疑权限且绑定了部门：本部门直派 + 公共池
             scope = "DEPT";
         } else {
+            // 其余（含"有答疑权限但未绑部门"的账号）：只看自己提交的
             scope = "MINE";
         }
 
@@ -100,7 +107,7 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
         if (pending.getStatus() == null || pending.getStatus() != 0) {
             throw new IllegalArgumentException("该问题已处理，不能重复回答");
         }
-        requireAnswerPermission(pending, role, departmentId);
+        boolean canAnswer = requireAnswerPermission(pending, userId, role, departmentId);
 
         String answer = answerText == null ? "" : answerText.trim();
         if (answer.length() < MIN_ANSWER_LEN) {
@@ -112,7 +119,7 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
 
         // 部门管理员认领公共池问题时回填部门归属：之后这条问题在本部门历史里可追溯
         Long answeredDeptId = pending.getChosenDepartmentId();
-        if (answeredDeptId == null && "DEPT_ADMIN".equals(role)) {
+        if (answeredDeptId == null && canAnswer) {
             answeredDeptId = departmentId;
         }
 
@@ -166,10 +173,10 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
         }
         boolean isOwner = pending.getUserId() != null && pending.getUserId().equals(userId);
         boolean isAdmin = "ADMIN".equals(role);
-        boolean isDeptAdmin = "DEPT_ADMIN".equals(role)
+        boolean canAnswer = permissionService.hasPermission(userId, role, "pending:answer")
                 && (pending.getChosenDepartmentId() == null
                     || pending.getChosenDepartmentId().equals(departmentId));
-        if (!isOwner && !isAdmin && !isDeptAdmin) {
+        if (!isOwner && !isAdmin && !canAnswer) {
             throw new IllegalArgumentException("无权关闭该问题");
         }
         pending.setStatus(2);
@@ -185,22 +192,33 @@ public class PendingQuestionServiceImpl implements PendingQuestionService {
         return pending;
     }
 
-    /** DEPT_ADMIN：本部门直派 或 公共池；ADMIN：任意 */
-    private void requireAnswerPermission(PendingQuestion pending, String role, Long departmentId) {
+    /**
+     * 回答权限：超管任意；有 {@code pending:answer} 的账号可答「本部门直派 + 公共池」。
+     *
+     * @return 是否属于"部门身份"（true 时认领公共池会把问题归到本人部门）
+     */
+    private boolean requireAnswerPermission(PendingQuestion pending, Long userId,
+                                            String role, Long departmentId) {
         if ("ADMIN".equals(role)) {
-            return;
+            return true;
         }
-        if (!"DEPT_ADMIN".equals(role)) {
-            throw new IllegalArgumentException("只有部门管理员或超级管理员可以回答");
+        if (!permissionService.hasPermission(userId, role, "pending:answer")) {
+            throw new IllegalArgumentException("没有部门答疑权限，请联系超级管理员分配");
         }
         if (departmentId == null) {
-            throw new IllegalStateException("部门管理员未绑定部门，联系超级管理员");
+            // 没有部门归属的账号（如被单独授权的教师）只能答公共池，
+            // 不能把问题据为某个部门的成果
+            if (pending.getChosenDepartmentId() != null) {
+                throw new IllegalArgumentException("该问题指定了部门，你没有部门归属，无权回答");
+            }
+            return false;
         }
         Long chosen = pending.getChosenDepartmentId();
         if (chosen != null && !chosen.equals(departmentId)) {
             throw new IllegalArgumentException("该问题属于其他部门，无权回答");
         }
-        // chosen == NULL：公共池，任何部门管理员可认领回答
+        // chosen == NULL：公共池，任何有答疑权限的部门管理员可认领
+        return true;
     }
 
     private String departmentName(Long departmentId) {
