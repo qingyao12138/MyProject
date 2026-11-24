@@ -26,6 +26,7 @@ import org.example.demo.vo.StructuredTable;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
@@ -108,13 +109,25 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
     @Override
     public ParseResult parseDocument(MultipartFile file) {
         String filename = file.getOriginalFilename();
-        try (InputStream inputStream = file.getInputStream()) {
+        try {
+            // 【按真实类型分流，不信扩展名】先整读进内存（上传上限 30MB，可接受），
+            // 用 Tika 的 magic bytes 检测决定走哪条解析通道。
+            // 背景：Tika 2.9.1 存在 CVE-2025-66516（CVSS 10.0，PDF 内嵌 XFA 的 XXE），
+            // 攻击面在于把构造过的 PDF 改名成 .docx/.txt——扩展名白名单拦不住，
+            // Tika 的 DefaultDetector 会按 %PDF 魔数识别并送进 tika-parser-pdf-module。
+            // 改成 MIME 分流后，所有 PDF（无论叫什么名字）都走 PDFBox+tabula 专用通道，
+            // 不再触碰 Tika 的 PDF 解析器；Tika 2.9.4 本身也已修复该 CVE，双保险。
+            // Excel 同理：xlsx 是 zip 容器、xls 是 OLE2 容器，Tika 都能按内容精确识别。
+            byte[] bytes = file.getBytes();
+            String mime = tika.detect(bytes, filename == null ? "" : filename);
+            log.info("文档真实类型检测：{} -> {}", filename, mime);
+
             // Excel 不走 Tika：Tika 把工作簿拍平成「单元格\t单元格」的无标点长行，
             // 行列关系全丢（实测出现过 19276 字的块，模型根本读不出“哪行是哪栋楼”）。
             // 改用 POI 逐 sheet 输出 Markdown 表格，保住行列语义，见 excelParse。
-            String lower = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
-            if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
-                ExcelParsed parsed = excelParse(inputStream);
+            if (mime.startsWith("application/vnd.openxmlformats-officedocument.spreadsheetml")
+                    || mime.equals("application/vnd.ms-excel")) {
+                ExcelParsed parsed = excelParse(new ByteArrayInputStream(bytes));
                 log.info("Excel 解析完成（POI），文件名：{}，文本长度：{}，结构化表：{} 张",
                         filename, parsed.text().length(), parsed.tables().size());
                 List<String> chunks = splitText(parsed.text(), titleOf(filename));
@@ -126,8 +139,9 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
             // 「单元格 单元格」的散行，行列关系丢失。这里自己按页抽文本，
             // 再用 tabula 把每页的表格区域抽成 Markdown 追加在页文本后。
             // 页文本里的表格散行保留不动（多一路召回），表格本体另成原子块（见 splitText）。
-            if (lower.endsWith(".pdf")) {
-                byte[] bytes = file.getBytes();
+            // 分支条件是检测出的 MIME 而不是扩展名——改名 PDF 在这里被强制
+            // 走 pdfbox 通道（它没有 CVE-2025-66516 的 XFA XXE 面）。
+            if (mime.equals("application/pdf")) {
                 PdfParsed parsed = pdfToTextWithTables(bytes);
                 log.info("PDF 解析完成（pdfbox+tabula），文件名：{}，{} 页，文本长度：{}，结构化表：{} 张",
                         filename, parsed.pages(), parsed.text().length(), parsed.tables().size());
@@ -140,15 +154,18 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
                 return new ParseResult(chunks, parsed.tables());
             }
 
+            // 其余类型交给 Tika 兜底。走到这里已确认不是 PDF/Excel（含改名伪装的），
+            // 不会再命中 PDF 解析器的 XXE 面；Tika 本体升到 2.9.4 后剩余风险也已修复。
             Metadata metadata = new Metadata();
             metadata.set(TikaCoreProperties.RESOURCE_NAME_KEY, filename);
 
-            String text = tika.parseToString(inputStream, metadata);
-            log.info("文档解析完成，文件名：{}，文本长度：{}", filename, text.length());
+            String text = tika.parseToString(new ByteArrayInputStream(bytes), metadata);
+            log.info("文档解析完成（Tika），文件名：{}，检测类型：{}，文本长度：{}",
+                    filename, mime, text.length());
 
             int pages = pageCountOf(metadata);
             if (shouldOcr(file.getOriginalFilename(), text, pages)) {
-                text = ocrFallback(file.getBytes(), file.getOriginalFilename(), text);
+                text = ocrFallback(bytes, file.getOriginalFilename(), text);
             }
 
             List<String> chunks = splitText(text, titleOf(file.getOriginalFilename()));

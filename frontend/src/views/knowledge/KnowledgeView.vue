@@ -225,22 +225,24 @@ function handlePageChange(page) {
 }
 
 function beforeUpload(file) {
-  const allowedTypes = [
-    'application/pdf',
-    'application/msword',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-    'application/vnd.ms-excel',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'text/plain'
+  // 与后端 KnowledgeServiceImpl.ALLOWED_EXTENSIONS 对齐（五轮审计 P2-1：
+  // 旧实现按 MIME 过滤，浏览器对 md/csv 的 type 常为空，导致语料主力格式
+  // 被前端拦掉；且 50MB 上限与后端 30MB 不一致，超限会变成 500）。
+  // 按扩展名而不是 MIME：浏览器的 file.type 跨浏览器不可靠，扩展名才是
+  // 前后端唯一一致的判断依据。
+  const allowedExt = [
+    'pdf', 'doc', 'docx', 'txt', 'md', 'xls', 'xlsx', 'csv',
+    'ppt', 'pptx', 'json'
   ]
+  const ext = (file.name.split('.').pop() || '').toLowerCase()
 
-  if (!allowedTypes.includes(file.type)) {
-    ElMessage.error('只支持 PDF、Word、Excel、TXT 文件')
+  if (!allowedExt.includes(ext)) {
+    ElMessage.error('只支持 PDF、Word、Excel、PPT、TXT、MD、CSV、JSON 文件')
     return false
   }
 
-  if (file.size > 50 * 1024 * 1024) {
-    ElMessage.error('文件大小不能超过50MB')
+  if (file.size > 30 * 1024 * 1024) {
+    ElMessage.error('文件大小不能超过30MB')
     return false
   }
 

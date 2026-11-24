@@ -18,7 +18,13 @@ export MSYS2_ARG_CONV_EXCL="*"
 
 BASE=${BASE:-http://127.0.0.1:8080}
 ADMIN_USER=${ADMIN_USER:-admin}
-ADMIN_PWD=${ADMIN_PWD:-123456}
+# 口令不再给默认值（五轮审计 P1）：123456 写进交付物等于把最高权限口令公开。
+# 未设置 ADMIN_PWD 时直接报错退出——冒烟测试必须显式声明凭据来源。
+if [ -z "${ADMIN_PWD:-}" ]; then
+  echo "[FAIL] 未设置 ADMIN_PWD 环境变量。用法：ADMIN_PWD='你的密码' bash scripts/smoke-test.sh" >&2
+  echo "       （admin 口令由 scripts/reset-admin.sh 生成，只打印一次）" >&2
+  exit 1
+fi
 WITH_ASK=0
 [ "${1:-}" = "--with-ask" ] && WITH_ASK=1
 

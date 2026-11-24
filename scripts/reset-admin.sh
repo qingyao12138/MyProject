@@ -55,12 +55,18 @@ HASH=$(gen_hash "$NEW_PWD") || {
   exit 1
 }
 
+# 注入防护：SQL 字面量里的单引号翻倍（' → ''），使其无法逃逸字符串。
+# 五轮审计 P2-3 指出原实现直接拼 $1 可被单引号破坏。先试过 psql -v 绑定，
+# 但 -v 的变量插值与 -c / docker exec 组合行为不可靠（两次实测报错），改用转义。
+# BCrypt hash 的字符集是 [./A-Za-z0-9]，天然不含单引号，无需处理。
+SAFE_USER=${USERNAME//\'/\'\'}
+
 docker exec "$CONTAINER" psql -U "$DB_USER" -d "$DB" -v ON_ERROR_STOP=1 -q \
   -c "UPDATE users SET password = '${HASH}', failed_attempts = 0, locked_until = NULL
-      WHERE username = '${USERNAME}';"
+      WHERE username = '${SAFE_USER}';"
 
 AFFECTED=$(docker exec "$CONTAINER" psql -U "$DB_USER" -d "$DB" -tAc \
-  "SELECT count(*) FROM users WHERE username = '${USERNAME}';")
+  "SELECT count(*) FROM users WHERE username = '${SAFE_USER}';")
 
 if [ "$AFFECTED" = "0" ]; then
   echo "[WARN] 用户 ${USERNAME} 不存在，什么也没改。" >&2

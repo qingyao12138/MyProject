@@ -116,16 +116,19 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Apache Tika -->
+        <!-- Apache Tika
+             2.9.4：修复 CVE-2025-66516（CVSS 10.0，PDF 内嵌 XFA 的 XXE，
+             可读文件/SSRF）。tika-core 与 tika-pdf-module 1.13~3.2.1 都在受影响范围，
+             CVE-2025-54988 是其前序编号——只升 pdf-module 不升 core 仍中招，两者必须一起升 -->
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
-            <version>2.9.1</version>
+            <version>2.9.4</version>
         </dependency>
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-parsers-standard-package</artifactId>
-            <version>2.9.1</version>
+            <version>2.9.4</version>
         </dependency>
 
         <!--
@@ -137,11 +140,12 @@
             <artifactId>tabula</artifactId>
             <version>1.0.5</version>
         </dependency>
-        <!-- tabula 传递引入的是旧版 pdfbox，这里锁定到 Tika 2.9.1 所用的 2.0.27，避免版本漂移 -->
+        <!-- tabula 传递引入的是旧版 pdfbox，这里锁定到 2.x 线最新（2.0.36，2026-03），
+             修掉 2022 年旧版累积的一批 PDF 解析缺陷；tabula 只用 2.0.x 线内稳定 API，兼容 -->
         <dependency>
             <groupId>org.apache.pdfbox</groupId>
             <artifactId>pdfbox</artifactId>
-            <version>2.0.27</version>
+            <version>2.0.36</version>
         </dependency>
 
         <!-- 中文分词：混合检索的关键词通道使用 -->

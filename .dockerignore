@@ -30,3 +30,8 @@ tools/_probe/
 
 # 数据库备份：pg 容器通过 bind mount 读，不走镜像
 tools_py_backup_*.zip
+
+# 个人信息目录：含身份证/成绩原始数据（git 已忽略，但 Docker 构建上下文
+# 是整目录打包，不排除的话 COPY 会带进镜像层——五轮审计 P2-4）
+student_data/
+student_data_summary.html

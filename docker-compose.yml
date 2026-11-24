@@ -162,10 +162,7 @@ services:
               "openai": {
                 "base-url": "${LLM_BASE_URL:-https://api.deepseek.com}",
                 "api-key": "${LLM_API_KEY:-sk-placeholder}",
-                "chat": {
-                  "completions-path": "/chat/completions",
-                  "options": { "model": "${LLM_MODEL:-deepseek-chat}" }
-                }
+                "chat": { "model": "${LLM_MODEL:-deepseek-chat}" }
               }
             }
           },

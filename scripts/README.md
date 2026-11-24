@@ -79,3 +79,38 @@ curl -s http://localhost:8080/api/health | head -c 300
 
 如果 `embedding` 为空但文档还在，说明恢复的备份早于向量化，需要重新审核发布触发重建，
 或调用 `POST /api/knowledge/reindex`。
+
+## 账号与验证
+
+### `reset-admin.sh` —— 重置管理员口令
+
+生成 16 位随机强密码 → BCrypt 写库 → 清零失败计数与锁定 → **只在终端打印一次**。
+口令不写在任何文档/脚本默认值里（五轮审计 P1）。
+
+```bash
+./scripts/reset-admin.sh            # 重置 admin
+./scripts/reset-admin.sh someuser   # 重置指定用户
+```
+
+### `smoke-test.sh` —— 接口冒烟（9 项断言）
+
+健康 / 登录 / 当前用户 / 文档列表（分页）/ 会话历史 / 统计 / 导航 / 反馈 / 一次真实问答。
+口令必须显式传入，不再有默认值：
+
+```bash
+ADMIN_PWD='<reset-admin 打印的口令>' bash scripts/smoke-test.sh            # 接口
+ADMIN_PWD='<口令>' bash scripts/smoke-test.sh --with-ask                  # 含真实问答
+```
+
+### `verify-empty-db.sh` —— 空库可重建验证
+
+起一个独立容器（127.0.0.1:15432，不碰现有库），从 `docker-entrypoint-initdb.d`
+完整初始化，断言 14 张表 + 10 个关键列。改过 init.sql / 迁移脚本后跑一次：
+
+```bash
+bash scripts/verify-empty-db.sh
+```
+
+### `setup-reader.sh` —— 创建只读账号
+
+给评测/表格查询用的 `rag_reader` 账号，密码写入 `.env` 的 `RAG_READER_PASSWORD`。

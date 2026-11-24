@@ -73,12 +73,14 @@ spring:
         # （RAG 场景答案完全由检索到的资料约束，不需要模型自己推演）。
         # 换成不支持该参数的供应商时删掉这一行即可（未知字段会被忽略）。
         reasoning-effort: none
-        # Spring AI 默认拼 /v1/chat/completions，火山方舟等平台是 /api/v3/chat/completions，
-        # 统一改成不带 v1 前缀的路径：DeepSeek/DashScope/GLM/方舟/SiliconFlow 全兼容
-        completions-path: /chat/completions
-      # 关键：云端 embedding 必须禁用，否则会把本地 bge-m3 挤掉，每次检索都在花钱
-      embedding:
-        enabled: false
+        # Spring AI 2.0 的 completions-path 是死配置（2.0 改用 OpenAI 官方 SDK，固定拼
+        # /chat/completions，属性类里已无该字段）。多平台兼容靠 base-url 写对：
+        # DeepSeek=https://api.deepseek.com；火山方舟=https://ark.cn-beijing.volces.com/api/v3
+        # （SDK 拼出 /api/v3/chat/completions，与方舟一致）。
+      # 云端 embedding 无需开关：spring.ai.model.embedding=ollama（上方）已确保
+      # 只创建本地向量 Bean，OpenAI 的 EmbeddingModel 根本不会实例化——不存在
+      # "把 bge-m3 挤掉"的可能。旧版的 embedding.enabled 在 2.0 属性类中不存在，
+      # 是死配置，已删除。
 
 mybatis-plus:
   configuration:
