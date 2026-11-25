@@ -28,12 +28,12 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            // Element Plus 体积最大，连它自己的依赖一起收进来，避免散落到 vendor
-            {
-              name: 'element-plus',
-              test: /node_modules[\\/](@element-plus|element-plus|@vueuse|dayjs|lodash-es|async-validator|memoize-one|normalize-wheel-es|@ctrl|@floating-ui|@popperjs)[\\/]/,
-              priority: 30,
-            },
+            // 注意：这里**故意不给 element-plus 分组**。
+            // 2026-11-25 之前有一条 test 匹配 element-plus 的规则，把 EP 全部模块
+            // 硬合进一个 602KB 的 chunk —— 结果是管理页才用的表格/上传/日期选择器
+            // 也被 http 预加载到首屏，element-core.js / element-admin.js 的拆分白做。
+            // 交给打包器按引用图自然切：首屏组件进入口链，管理页组件只挂在动态
+            // import 的 chunk 上。
             // 框架本体：vue / 路由 / 状态管理，升级频率远低于业务代码
             {
               name: 'vue-core',
@@ -48,8 +48,15 @@ export default defineConfig({
             },
             { name: 'axios', test: /node_modules[\\/]axios[\\/]/, priority: 15 },
             // 兜底：其余第三方依赖。minSize 让"只有几 KB 的库"不单独成块，
-            // 否则会多出几十个几百字节的请求，反而更慢
-            { name: 'vendor', test: /node_modules/, priority: 1, minSize: 20 * 1024 },
+            // 否则会多出几十个几百字节的请求，反而更慢。
+            // 负向断言把 element-plus / @element-plus 排除掉，否则它们会被这里
+            // 收进 vendor，而 vendor 是首屏预加载的
+            {
+              name: 'vendor',
+              test: /node_modules[\\/](?!(@?element-plus)[\\/])/,
+              priority: 1,
+              minSize: 20 * 1024,
+            },
           ],
         },
       },

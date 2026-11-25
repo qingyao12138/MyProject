@@ -385,6 +385,9 @@ export const useChatStore = defineStore('chat', () => {
     // 模板里 store.thinkLevel 恒为 undefined，分段控件的高亮永远匹配不上，
     // 表现就是"点了没反应"——状态其实变了（请求体里是对的），但界面看不出来
     thinkLevel,
+    // 同理：retrievalFilters 漏导出时，筛选面板里 `store.retrievalFilters.yearFrom`
+    // 直接抛 Cannot read properties of undefined，面板打不开（2026-11-25 修复）
+    retrievalFilters,
     hasMessages,
     pendingReply,
     clearPendingReply,

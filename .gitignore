@@ -69,6 +69,8 @@ backups/
 frontend/node_modules/
 frontend/dist/
 node_modules/
+# UI 冒烟脚本的截图（scripts/verify-ui.mjs 生成）
+frontend/.verify-shots/
 
 # 浏览器配置目录：这是一个完整的 Edge 用户目录，含 Cookies / Login Data / Cache。
 # 上面只忽略了 _chrome_profile*，漏了这个；打包提交等于把浏览器配置一起交出去

@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { loadAdminComponents } from '../global-components'
 
 const routes = [
   {
@@ -115,8 +116,11 @@ const router = createRouter({
   routes
 })
 
+// 首屏三个页面只用 element-core.js 里的组件；其余页面才需要 element-admin.js
+const FIRST_SCREEN = new Set(['Login', 'Register', 'Chat'])
+
 // 路由守卫
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   const token = localStorage.getItem('token')
   const role = localStorage.getItem('role')
   let perms = []
@@ -139,6 +143,11 @@ router.beforeEach((to, from, next) => {
   } else if (to.meta.requiresRole && !to.meta.requiresRole.includes(role)) {
     next('/chat')
   } else {
+    // 管理页组件（表格 / 上传 / 日期选择器…）单独一个 chunk，首次进入时才下载。
+    // await 保证它们在该页面渲染前就注册好，否则模板会报 Failed to resolve component。
+    if (!FIRST_SCREEN.has(to.name)) {
+      await loadAdminComponents()
+    }
     next()
   }
 })
