@@ -41,6 +41,15 @@ public interface UserService {
     void setStatus(Long userId, Integer status, Long operatorId);
 
     /**
+     * 改角色与归属部门。
+     * <p>
+     * 三条保护：超管账号的角色不可改（避免把自己或最后一个超管降级）；
+     * 目标角色必须存在；改成 DEPT_ADMIN 时必须绑定部门。
+     * 改完不需要重新登录——角色与权限每次请求都从库里读。
+     */
+    void updateUserRole(Long userId, String role, Long departmentId, Long operatorId);
+
+    /**
      * 重置密码为随机强密码（只返回一次），并清零失败计数与锁定。
      *
      * @return 新密码明文（调用方负责只展示一次）

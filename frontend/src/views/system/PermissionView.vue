@@ -5,6 +5,7 @@ import {
   listPermissions, getRolePermissions, updateRolePermissions, resetRolePermissions,
   getUserPermissions, updateUserPermissions
 } from '../../api/permission'
+import { listRoles, createRole, updateRole, deleteRole } from '../../api/role'
 import { listUsers } from '../../api/user'
 import { useUserStore } from '../../stores/user'
 
@@ -212,12 +213,110 @@ function clearOverrides() {
   checkedCodes.value = [...(currentUser.value.rolePermissions || [])]
 }
 
+/* ---------------- 角色管理（新增/改名/删除） ---------------- */
+
+const roleCatalog = ref([])
+const roleLoading = ref(false)
+const roleDialog = ref(false)
+const roleSaving = ref(false)
+const roleForm = reactive({ name: '', label: '', description: '', copyFrom: '' })
+const renameDialog = ref(false)
+const renameForm = reactive({ name: '', label: '', description: '' })
+
+async function loadRoleCatalog() {
+  roleLoading.value = true
+  try {
+    const res = await listRoles()
+    roleCatalog.value = res.data || []
+  } catch (e) {
+    console.error(e)
+  } finally {
+    roleLoading.value = false
+  }
+}
+
+function openCreateRole() {
+  Object.assign(roleForm, { name: '', label: '', description: '', copyFrom: '' })
+  roleDialog.value = true
+}
+
+async function saveRole() {
+  if (!roleForm.name.trim()) {
+    ElMessage.warning('请填角色名（大写字母/数字/下划线）')
+    return
+  }
+  if (!roleForm.label.trim()) {
+    ElMessage.warning('请填中文名')
+    return
+  }
+  roleSaving.value = true
+  try {
+    await createRole({
+      name: roleForm.name.trim().toUpperCase(),
+      label: roleForm.label.trim(),
+      description: roleForm.description.trim(),
+      copyFrom: roleForm.copyFrom || null
+    })
+    ElMessage.success('角色已创建，可在「角色权限」里继续调整权限')
+    roleDialog.value = false
+    await Promise.all([loadRoleCatalog(), fetchRoles()])
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    roleSaving.value = false
+  }
+}
+
+function openRename(row) {
+  Object.assign(renameForm, { name: row.name, label: row.label, description: row.description || '' })
+  renameDialog.value = true
+}
+
+async function saveRename() {
+  if (!renameForm.label.trim()) {
+    ElMessage.warning('中文名不能为空')
+    return
+  }
+  roleSaving.value = true
+  try {
+    await updateRole(renameForm.name, {
+      label: renameForm.label.trim(),
+      description: renameForm.description.trim()
+    })
+    ElMessage.success('已保存')
+    renameDialog.value = false
+    await Promise.all([loadRoleCatalog(), fetchRoles()])
+  } catch (e) {
+    // 拦截器已提示
+  } finally {
+    roleSaving.value = false
+  }
+}
+
+async function removeRole(row) {
+  try {
+    await ElMessageBox.confirm(
+      `删除角色「${row.label}（${row.name}）」？该角色的权限配置会一并清除，此操作不可撤销。`,
+      '删除角色', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' })
+  } catch {
+    return
+  }
+  try {
+    await deleteRole(row.name)
+    ElMessage.success('已删除')
+    await Promise.all([loadRoleCatalog(), fetchRoles()])
+  } catch (e) {
+    // 拦截器已提示（内置角色 / 还有账号在用）
+  }
+}
+
 /* ---------------- 初始化 ---------------- */
 
 onMounted(async () => {
   loading.value = true
   try {
     const [perms] = await Promise.all([listPermissions(), fetchRoles(), fetchUsers()])
+    await loadRoleCatalog()
     permissions.value = perms.data || []
   } catch (e) {
     console.error(e)
@@ -343,6 +442,44 @@ onMounted(async () => {
         </div>
       </el-tab-pane>
 
+      <!-- ================= 角色管理 ================= -->
+      <el-tab-pane label="角色管理" name="role-admin">
+        <div class="toolbar">
+          <span class="hint">
+            内置角色不可删除；自定义角色可以删，但还有账号在用时必须先改走这些人。
+          </span>
+          <el-button type="primary" @click="openCreateRole">新建角色</el-button>
+        </div>
+
+        <el-table :data="roleCatalog" v-loading="roleLoading" border size="small">
+          <el-table-column label="角色" min-width="170">
+            <template #default="{ row }">
+              <div class="perm-name">{{ row.label }}</div>
+              <code class="code">{{ row.name }}</code>
+            </template>
+          </el-table-column>
+          <el-table-column label="类型" width="88" align="center">
+            <template #default="{ row }">
+              <el-tag :type="row.builtin === 1 ? 'info' : 'success'" size="small">
+                {{ row.builtin === 1 ? '内置' : '自定义' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="说明" min-width="150">
+            <template #default="{ row }">{{ row.description || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="userCount" label="账号数" width="80" align="center" />
+          <el-table-column prop="permissionCount" label="权限数" width="80" align="center" />
+          <el-table-column label="操作" width="170" align="center">
+            <template #default="{ row }">
+              <el-button size="small" text @click="openRename(row)">改中文名</el-button>
+              <el-button size="small" text type="danger" :disabled="row.builtin === 1"
+                         @click="removeRole(row)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </el-tab-pane>
+
       <!-- ================= 权限点说明 ================= -->
       <el-tab-pane label="权限点说明" name="catalog">
         <div v-for="g in groupedPermissions" :key="g.module" class="group">
@@ -359,6 +496,106 @@ onMounted(async () => {
         </div>
       </el-tab-pane>
     </el-tabs>
+
+    <!-- 新建角色 -->
+    <el-dialog v-model="roleDialog" title="新建角色" width="460px">
+      <el-form label-width="86px">
+        <el-form-item label="角色名" required>
+          <el-input v-model="roleForm.name" placeholder="大写字母/数字/下划线，如 LAB_ADMIN"
+                    maxlength="20" @input="roleForm.name = roleForm.name.toUpperCase()" />
+        </el-form-item>
+        <el-form-item label="中文名" required>
+          <el-input v-model="roleForm.label" placeholder="如 实验室管理员" maxlength="30" />
+        </el-form-item>
+        <el-form-item label="复制权限自">
+          <el-select v-model="roleForm.copyFrom" clearable placeholder="可选：从已有角色复制，省去逐条勾选"
+                     style="width: 100%">
+            <el-option v-for="r in roleCatalog" :key="r.name" :value="r.name"
+                       :label="`${r.label}（${r.permissionCount} 项权限）`" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="roleForm.description" placeholder="这个角色是干什么的（可选）"
+                    maxlength="200" />
+        </el-form-item>
+      </el-form>
+      <p class="note" style="margin: 0">
+        角色名创建后不可修改——它是权限判定和审计日志里的稳定标识；中文名随时可改。
+      </p>
+      <template #footer>
+        <el-button @click="roleDialog = false">取消</el-button>
+        <el-button type="primary" :loading="roleSaving" @click="saveRole">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 改中文名/说明 -->
+    <el-dialog v-model="renameDialog" title="修改角色信息" width="440px">
+      <el-form label-width="86px">
+        <el-form-item label="角色名">
+          <code class="code">{{ renameForm.name }}</code>
+        </el-form-item>
+        <el-form-item label="中文名" required>
+          <el-input v-model="renameForm.label" maxlength="30" />
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="renameForm.description" maxlength="200" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="renameDialog = false">取消</el-button>
+        <el-button type="primary" :loading="roleSaving" @click="saveRename">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 新建角色 -->
+    <el-dialog v-model="roleDialog" title="新建角色" width="460px">
+      <el-form label-width="86px">
+        <el-form-item label="角色名" required>
+          <el-input v-model="roleForm.name" placeholder="大写字母/数字/下划线，如 LAB_ADMIN"
+                    maxlength="20" @input="roleForm.name = roleForm.name.toUpperCase()" />
+        </el-form-item>
+        <el-form-item label="中文名" required>
+          <el-input v-model="roleForm.label" placeholder="如 实验室管理员" maxlength="30" />
+        </el-form-item>
+        <el-form-item label="复制权限自">
+          <el-select v-model="roleForm.copyFrom" clearable placeholder="可选：从已有角色复制，省去逐条勾选"
+                     style="width: 100%">
+            <el-option v-for="r in roleCatalog" :key="r.name" :value="r.name"
+                       :label="`${r.label}（${r.permissionCount} 项权限）`" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="roleForm.description" placeholder="这个角色是干什么的（可选）"
+                    maxlength="200" />
+        </el-form-item>
+      </el-form>
+      <p class="note" style="margin: 0">
+        角色名创建后不可修改——它是权限判定和审计日志里的稳定标识；中文名随时可改。
+      </p>
+      <template #footer>
+        <el-button @click="roleDialog = false">取消</el-button>
+        <el-button type="primary" :loading="roleSaving" @click="saveRole">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 改中文名/说明 -->
+    <el-dialog v-model="renameDialog" title="修改角色信息" width="440px">
+      <el-form label-width="86px">
+        <el-form-item label="角色名">
+          <code class="code">{{ renameForm.name }}</code>
+        </el-form-item>
+        <el-form-item label="中文名" required>
+          <el-input v-model="renameForm.label" maxlength="30" />
+        </el-form-item>
+        <el-form-item label="说明">
+          <el-input v-model="renameForm.description" maxlength="200" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="renameDialog = false">取消</el-button>
+        <el-button type="primary" :loading="roleSaving" @click="saveRename">保存</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 账号权限配置对话框 -->
     <el-dialog v-model="userDialog" title="账号权限配置" width="720px" top="6vh">

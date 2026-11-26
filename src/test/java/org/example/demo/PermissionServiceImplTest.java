@@ -281,6 +281,8 @@ class PermissionServiceImplTest {
             when(rolePermissionMapper.selectCodesByRole("ADMIN")).thenReturn(List.of());
             when(permissionMapper.selectGrantedCodes(1L)).thenReturn(List.of());
             when(permissionMapper.selectRevokedCodes(1L)).thenReturn(List.of());
+            // 中文名来自 roles.label（自定义角色也走这条路）
+            when(roleMapper.selectLabelByName("ADMIN")).thenReturn("超级管理员");
             catalog("chat:ask", "nav:view");
 
             UserPermissionVO vo = service.getUserPermissions(1L);
@@ -288,6 +290,22 @@ class PermissionServiceImplTest {
             assertFalse(vo.getEditable(), "超管的账号权限页应当是只读");
             assertEquals(List.of("chat:ask", "nav:view"), vo.getEffective());
             assertEquals("超级管理员", vo.getRoleLabel());
+        }
+
+        @Test
+        @DisplayName("角色没有中文名时退回角色名，不显示 null")
+        void fallsBackToRoleName() {
+            when(userMapper.selectById(3L)).thenReturn(user(3L, "lab_admin"));
+            when(userMapper.selectRoleNamesByUserId(3L)).thenReturn(List.of("LAB_ADMIN"));
+            when(rolePermissionMapper.selectCodesByRole("LAB_ADMIN")).thenReturn(List.of());
+            when(permissionMapper.selectGrantedCodes(3L)).thenReturn(List.of());
+            when(permissionMapper.selectRevokedCodes(3L)).thenReturn(List.of());
+            when(roleMapper.selectLabelByName("LAB_ADMIN")).thenReturn(null);
+            catalog("chat:ask");
+
+            UserPermissionVO vo = service.getUserPermissions(3L);
+
+            assertEquals("LAB_ADMIN", vo.getRoleLabel());
         }
     }
 }

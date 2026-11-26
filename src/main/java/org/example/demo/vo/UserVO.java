@@ -14,8 +14,11 @@ public class UserVO {
     private Integer status;
     private LocalDateTime createTime;
 
-    /** 角色名（ADMIN/DEPT_ADMIN/REVIEWER/TEACHER/AUDITOR/STUDENT），用户管理页展示与筛选用 */
+    /** 角色名（STUDENT/TEACHER/... 或自定义角色名），用户管理页展示与筛选用 */
     private String roleName;
+
+    /** 角色中文名，从 roles.label 带出——自定义角色也能直接显示 */
+    private String roleLabel;
 
     /** 归属部门（仅部门管理员有值），用户管理页联表带出 */
     private Long departmentId;

@@ -24,7 +24,8 @@ public interface UserMapper extends BaseMapper<User> {
                    u.status, u.create_time AS createTime,
                    u.department_id AS departmentId,
                    d.name AS departmentName,
-                   r.name AS roleName
+                   r.name AS roleName,
+                   r.label AS roleLabel
             FROM users u
             LEFT JOIN user_roles ur ON ur.user_id = u.id
             LEFT JOIN roles r ON r.id = ur.role_id

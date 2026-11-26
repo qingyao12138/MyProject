@@ -58,17 +58,6 @@ public class PermissionServiceImpl implements PermissionService {
         MODULE_NAMES.put("admin", "系统管理");
     }
 
-    private static final Map<String, String> ROLE_LABELS = new LinkedHashMap<>();
-
-    static {
-        ROLE_LABELS.put("STUDENT", "学生");
-        ROLE_LABELS.put("TEACHER", "教师");
-        ROLE_LABELS.put("REVIEWER", "审核员");
-        ROLE_LABELS.put("DEPT_ADMIN", "部门管理员");
-        ROLE_LABELS.put("AUDITOR", "观察员");
-        ROLE_LABELS.put("ADMIN", "超级管理员");
-    }
-
     /**
      * 角色默认权限预设——只用于「恢复默认」，不参与鉴权判定。
      * 必须与 database/migrate-v16-permissions.sql 里的种子保持一致；
@@ -118,7 +107,7 @@ public class PermissionServiceImpl implements PermissionService {
         for (RolePermissionRow row : rolePermissionMapper.selectMatrix()) {
             RolePermissionVO vo = new RolePermissionVO();
             vo.setRole(row.getRole());
-            vo.setRoleLabel(ROLE_LABELS.getOrDefault(row.getRole(), row.getRole()));
+            vo.setRoleLabel(labelOf(row.getRole()));
             vo.setPermissions(splitCodes(row.getCodes()));
             vo.setEditable(!ADMIN.equals(row.getRole()));
             result.add(vo);
@@ -177,7 +166,7 @@ public class PermissionServiceImpl implements PermissionService {
         vo.setUserId(userId);
         vo.setUsername(user.getUsername());
         vo.setRole(role);
-        vo.setRoleLabel(ROLE_LABELS.getOrDefault(role, role));
+        vo.setRoleLabel(labelOf(role));
         if (user.getDepartmentId() != null) {
             Department dept = departmentMapper.selectById(user.getDepartmentId());
             vo.setDepartmentName(dept == null ? null : dept.getName());
@@ -304,6 +293,12 @@ public class PermissionServiceImpl implements PermissionService {
             up.setGranted(granted);
             userPermissionMapper.insert(up);
         }
+    }
+
+    /** 角色中文名：以 roles.label 为准，自定义角色也能显示；查不到时退回角色名 */
+    private String labelOf(String role) {
+        String label = roleMapper.selectLabelByName(role);
+        return label == null || label.isBlank() ? role : label;
     }
 
     private List<String> splitCodes(String csv) {

@@ -1,12 +1,14 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listUsers, createUser, setUserStatus, resetUserPassword } from '../../api/user'
+import { listUsers, createUser, setUserStatus, resetUserPassword, updateUserRole } from '../../api/user'
 import { getDepartments } from '../../api/department'
+import { listRoles } from '../../api/role'
 import { useUserStore } from '../../stores/user'
 
 const userStore = useUserStore()
 
+/** 兜底中文名：后端返回 roleLabel 时优先用它，这里只覆盖接口异常的情况 */
 const ROLE_LABEL = {
   STUDENT: '学生', TEACHER: '教师', REVIEWER: '审核员',
   DEPT_ADMIN: '部门管理员', AUDITOR: '观察员', ADMIN: '超级管理员'
@@ -25,11 +27,33 @@ const keyword = ref('')
 const roleFilter = ref(null)
 
 const departments = ref([])
+/** 角色目录来自后端：新增的自定义角色不需要改前端代码 */
+const roles = ref([])
 
 const createDialog = ref(false)
 const form = ref({ username: '', password: '', role: 'STUDENT', departmentId: null })
 const saving = ref(false)
 const needDepartment = computed(() => form.value.role === 'DEPT_ADMIN')
+
+const editDialog = ref(false)
+const editForm = ref({ id: null, username: '', role: '', departmentId: null })
+const editNeedDepartment = computed(() => editForm.value.role === 'DEPT_ADMIN')
+
+function roleLabel(name, row) {
+  if (row && row.roleLabel) return row.roleLabel
+  const hit = roles.value.find((r) => r.name === name)
+  return hit?.label || ROLE_LABEL[name] || name || '—'
+}
+
+async function loadRoles() {
+  if (roles.value.length) return
+  try {
+    const res = await listRoles()
+    roles.value = res.data || []
+  } catch (e) {
+    console.error(e)
+  }
+}
 
 async function fetchList() {
   loading.value = true
@@ -65,6 +89,7 @@ function search() {
 function openCreate() {
   form.value = { username: '', password: '', role: 'STUDENT', departmentId: null }
   loadDepartments()
+  loadRoles()
   createDialog.value = true
 }
 
@@ -150,7 +175,59 @@ async function resetPassword(row) {
   }
 }
 
-onMounted(fetchList)
+/** 改角色/部门：超管的角色不允许改（后端也会拦），改成部门管理员必须选部门 */
+function openEdit(row) {
+  if (row.roleName === 'ADMIN') {
+    ElMessage.info('超级管理员的角色不可修改')
+    return
+  }
+  loadDepartments()
+  loadRoles()
+  editForm.value = {
+    id: row.id,
+    username: row.username,
+    role: row.roleName,
+    departmentId: row.departmentId ?? null
+  }
+  editDialog.value = true
+}
+
+async function saveEdit() {
+  const f = editForm.value
+  if (!f.role) {
+    ElMessage.warning('请选择角色')
+    return
+  }
+  if (f.role === 'DEPT_ADMIN' && !f.departmentId) {
+    ElMessage.warning('部门管理员必须选择部门')
+    return
+  }
+  if (f.role === 'ADMIN') {
+    try {
+      await ElMessageBox.confirm(
+        `即将把「${f.username}」改为超级管理员，该账号将拥有全部权限（含用户与权限管理）。确认？`,
+        '高权限操作', { type: 'warning', confirmButtonText: '确认修改', cancelButtonText: '取消' })
+    } catch {
+      return
+    }
+  }
+  saving.value = true
+  try {
+    await updateUserRole(f.id, { role: f.role, departmentId: f.departmentId || null })
+    ElMessage.success('已保存，对方下次操作即按新角色鉴权')
+    editDialog.value = false
+    await fetchList()
+  } catch (e) {
+    // 拦截器已提示（超管不可改 / 部门必填等）
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(() => {
+  fetchList()
+  loadRoles()
+})
 </script>
 
 <template>
@@ -168,7 +245,8 @@ onMounted(fetchList)
                 @keyup.enter="search" @clear="search" />
       <el-select v-model="roleFilter" placeholder="全部角色" clearable style="width: 160px"
                  @change="search">
-        <el-option v-for="(label, key) in ROLE_LABEL" :key="key" :value="key" :label="label" />
+        <el-option v-for="r in roles" :key="r.name" :value="r.name"
+                   :label="`${r.label}（${r.name}）`" />
       </el-select>
     </div>
 
@@ -183,7 +261,7 @@ onMounted(fetchList)
       <el-table-column label="角色" width="130">
         <template #default="{ row }">
           <el-tag :type="ROLE_TAG[row.roleName] || 'info'" size="small">
-            {{ ROLE_LABEL[row.roleName] || row.roleName || '—' }}
+            {{ roleLabel(row.roleName, row) }}
           </el-tag>
         </template>
       </el-table-column>
@@ -200,11 +278,13 @@ onMounted(fetchList)
       <el-table-column prop="createTime" label="创建时间" min-width="150">
         <template #default="{ row }">{{ (row.createTime || '').replace('T', ' ').slice(0, 16) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="180" fixed="right">
+      <el-table-column label="操作" width="248" fixed="right">
         <template #default="{ row }">
           <el-button size="small" @click="toggleStatus(row)">
             {{ row.status === 1 ? '禁用' : '启用' }}
           </el-button>
+          <el-button size="small" plain :disabled="row.roleName === 'ADMIN'"
+                     @click="openEdit(row)">改角色</el-button>
           <el-button size="small" type="warning" plain @click="resetPassword(row)">重置密码</el-button>
         </template>
       </el-table-column>
@@ -227,7 +307,8 @@ onMounted(fetchList)
         </el-form-item>
         <el-form-item label="角色" required>
           <el-select v-model="form.role" style="width: 100%">
-            <el-option v-for="(label, key) in ROLE_LABEL" :key="key" :value="key" :label="label" />
+            <el-option v-for="r in roles" :key="r.name" :value="r.name"
+                       :label="`${r.label}（${r.name}）`" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="needDepartment" label="所属部门" required>
@@ -245,6 +326,35 @@ onMounted(fetchList)
         <el-button type="primary" :loading="saving" @click="save">创建</el-button>
       </template>
     </el-dialog>
+
+    <!-- 改角色/部门：账号建好后唯一的"纠错"入口，之前只能改库 -->
+    <el-dialog v-model="editDialog" title="修改角色与部门" width="460px">
+      <el-form label-width="80px">
+        <el-form-item label="账号">
+          <span class="mono">{{ editForm.username }}</span>
+        </el-form-item>
+        <el-form-item label="角色" required>
+          <el-select v-model="editForm.role" style="width: 100%">
+            <el-option v-for="r in roles" :key="r.name" :value="r.name"
+                       :label="`${r.label}（${r.name}）`" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="所属部门" :required="editNeedDepartment">
+          <el-select v-model="editForm.departmentId" filterable clearable style="width: 100%"
+                     :placeholder="editNeedDepartment ? '部门管理员必须绑定部门' : '可不填（仅用于归属统计）'">
+            <el-option v-for="d in departments" :key="d.id" :value="d.id" :label="d.name" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <p class="form-tip edit-tip">
+        保存后立即生效：后端每个请求都按库里的角色重新鉴权，对方不需要重新登录；
+        如果角色改了，刷新页面菜单也会跟着变。
+      </p>
+      <template #footer>
+        <el-button @click="editDialog = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="saveEdit">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -252,5 +362,6 @@ onMounted(fetchList)
 .toolbar { display: flex; gap: 10px; margin-bottom: 12px; }
 .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
 .form-tip { margin: 0 0 4px 80px; font-size: 11.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
+.edit-tip { margin-left: 0; }
 .pager { margin-top: 16px; display: flex; justify-content: center; }
 </style>

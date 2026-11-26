@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.example.demo.annotation.AuditLog;
 import org.example.demo.common.Result;
 import org.example.demo.dto.CreateUserRequest;
+import org.example.demo.dto.UpdateUserRoleRequest;
 import org.example.demo.service.UserService;
 import org.example.demo.util.AuthUtils;
 import org.example.demo.vo.UserVO;
@@ -50,6 +51,21 @@ public class AdminUserController {
                                   Authentication authentication) {
         userService.setStatus(id, status, AuthUtils.userId(authentication));
         return Result.success();
+    }
+
+    /** 改角色与部门：超管的角色不可改；改成部门管理员时必须选部门 */
+    @PutMapping("/{id}/role")
+    @AuditLog(module = "用户管理", action = "修改角色")
+    public Result<Void> updateRole(@PathVariable Long id,
+                                   @RequestBody UpdateUserRoleRequest request,
+                                   Authentication authentication) {
+        try {
+            userService.updateUserRole(id, request.getRole(), request.getDepartmentId(),
+                    AuthUtils.userId(authentication));
+            return Result.success();
+        } catch (IllegalArgumentException e) {
+            return Result.error(400, e.getMessage());
+        }
     }
 
     /** 重置密码：返回一次性临时密码，前端只展示一次 */

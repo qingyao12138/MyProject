@@ -56,9 +56,8 @@ public class UserServiceImpl implements UserService {
     @Value("${app.register.invite-code:}")
     private String registerInviteCode;
 
-    /** 用户管理页允许创建的角色（学生也可由超管建，便于批量导入） */
-    private static final Set<String> MANAGED_ROLES = Set.of(
-            "STUDENT", "TEACHER", "REVIEWER", "DEPT_ADMIN", "AUDITOR", "ADMIN");
+    // 角色白名单不再写死：角色现在是数据（支持自定义），
+    // 创建/筛选时统一查 roles 表判断是否存在，见 requireRoleId()
 
     @Override
     public LoginVO login(LoginRequest request) {
@@ -228,7 +227,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Page<UserVO> listUsers(String keyword, String role, int page, int size) {
-        if (role != null && !role.isBlank() && !MANAGED_ROLES.contains(role)) {
+        if (role != null && !role.isBlank() && roleMapper.selectIdByName(role) == null) {
             throw new IllegalArgumentException("未知角色：" + role);
         }
         int safePage = Math.max(1, page);
@@ -252,9 +251,10 @@ public class UserServiceImpl implements UserService {
         if (username.length() > 50) {
             throw new IllegalArgumentException("账号过长（≤50 字）");
         }
-        String role = request.getRole();
-        if (role == null || !MANAGED_ROLES.contains(role)) {
-            throw new IllegalArgumentException("角色必须是：" + String.join(" / ", MANAGED_ROLES));
+        String role = request.getRole() == null ? "" : request.getRole().trim().toUpperCase();
+        Long roleId = role.isEmpty() ? null : roleMapper.selectIdByName(role);
+        if (roleId == null) {
+            throw new IllegalArgumentException("角色不存在：" + request.getRole());
         }
         validatePasswordStrength(request.getPassword());
         Long dup = userMapper.selectCount(
@@ -284,10 +284,6 @@ public class UserServiceImpl implements UserService {
         user.setDepartmentId(departmentId);
         userMapper.insert(user);
 
-        Long roleId = roleMapper.selectIdByName(role);
-        if (roleId == null) {
-            throw new IllegalStateException("角色不存在，检查迁移脚本是否执行：" + role);
-        }
         UserRole userRole = new UserRole();
         userRole.setUserId(user.getId());
         userRole.setRoleId(roleId);
@@ -319,9 +315,61 @@ public class UserServiceImpl implements UserService {
         userMapper.updateById(user);
     }
 
+    /**
+     * 改角色与部门。改完**不需要**让用户重新登录：JwtAuthenticationFilter 每个请求
+     * 都回库读角色与权限，菜单下一次刷新就对。前端 localStorage 里的 role 只是缓存，
+     * 后端鉴权从不采信它。
+     */
     @Override
-    public String resetPassword(Long userId) {
+    @Transactional
+    public void updateUserRole(Long userId, String role, Long departmentId, Long operatorId) {
         User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new IllegalArgumentException("用户不存在");
+        }
+        List<String> currentRoles = userMapper.selectRoleNamesByUserId(userId);
+        if (currentRoles.contains("ADMIN")) {
+            // 和「超管不可配置权限」保持一致：超管的角色也不能被改，
+            // 否则一次误操作就可能让系统失去唯一的管理入口
+            throw new IllegalArgumentException("超级管理员的角色不可修改");
+        }
+
+        String target = role == null ? "" : role.trim().toUpperCase();
+        if (target.isEmpty()) {
+            throw new IllegalArgumentException("请选择角色");
+        }
+        Long roleId = roleMapper.selectIdByName(target);
+        if (roleId == null) {
+            throw new IllegalArgumentException("角色不存在：" + target);
+        }
+
+        Long targetDept = null;
+        if (departmentId != null) {
+            if (departmentMapper.selectById(departmentId) == null) {
+                throw new IllegalArgumentException("部门不存在");
+            }
+            targetDept = departmentId;
+        }
+        if ("DEPT_ADMIN".equals(target) && targetDept == null) {
+            throw new IllegalArgumentException("部门管理员必须选择部门");
+        }
+
+        user.setDepartmentId(targetDept);
+        userMapper.updateById(user);
+
+        userRoleMapper.delete(new LambdaQueryWrapper<UserRole>().eq(UserRole::getUserId, userId));
+        UserRole userRole = new UserRole();
+        userRole.setUserId(userId);
+        userRole.setRoleId(roleId);
+        userRoleMapper.insert(userRole);
+
+        log.info("账号角色已修改：operator={}，userId={}（{}），{} → {}，部门={}",
+                operatorId, userId, user.getUsername(),
+                currentRoles.isEmpty() ? "无" : currentRoles.get(0), target, targetDept);
+    }
+
+    @Override
+    public String resetPassword(Long userId) {        User user = userMapper.selectById(userId);
         if (user == null) {
             throw new IllegalArgumentException("用户不存在");
         }

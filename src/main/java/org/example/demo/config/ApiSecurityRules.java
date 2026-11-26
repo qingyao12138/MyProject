@@ -62,6 +62,11 @@ public final class ApiSecurityRules {
             Rule.anyOf(HttpMethod.GET,
                     new String[]{"PERM:user:manage", "PERM:permission:manage"},
                     "/api/admin/users", "/api/admin/users/**"),
+            // 角色目录：读给两个管理角色（用户管理页要拿角色下拉）；写只归权限管理
+            Rule.anyOf(HttpMethod.GET,
+                    new String[]{"PERM:user:manage", "PERM:permission:manage"},
+                    "/api/admin/roles", "/api/admin/roles/**"),
+            Rule.of("PERM:permission:manage", "/api/admin/roles/**"),
             Rule.of("PERM:user:manage", "/api/admin/**"),
 
             // 知识库按动作分权：删除 / 上传 / 审核 / 重建索引（破坏力接近删除）/ 查看

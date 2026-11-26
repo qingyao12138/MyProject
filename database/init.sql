@@ -20,8 +20,14 @@ CREATE TABLE users (
 -- 角色表
 CREATE TABLE roles (
     id BIGSERIAL PRIMARY KEY,
-    name VARCHAR(20) NOT NULL
+    name VARCHAR(20) NOT NULL,
+    -- 中文名与内置标记（v18）：自定义角色可改中文名；内置角色不可删、不可改名
+    label VARCHAR(30),
+    builtin INTEGER NOT NULL DEFAULT 0,
+    description VARCHAR(200),
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE UNIQUE INDEX IF NOT EXISTS uk_roles_name ON roles(name);
 
 -- 用户角色关系表
 CREATE TABLE user_roles (
@@ -149,9 +155,9 @@ CREATE INDEX idx_document_chunks_tsv ON document_chunks USING GIN(content_tsv);
 COMMENT ON COLUMN document_chunks.embedding IS '分块向量，由 bge-m3 生成，与 content 同表存储，向量与关键词两路召回共用';
 
 -- 插入初始角色数据
-INSERT INTO roles (name) VALUES ('STUDENT');
-INSERT INTO roles (name) VALUES ('TEACHER');
-INSERT INTO roles (name) VALUES ('ADMIN');
+INSERT INTO roles (name, label, builtin, description) VALUES ('STUDENT', '学生', 1, '注册即得：问答、历史、办事导航、记忆、反馈');
+INSERT INTO roles (name, label, builtin, description) VALUES ('TEACHER', '教师', 1, '学生能力 + 上传教学资料（需审核）');
+INSERT INTO roles (name, label, builtin, description) VALUES ('ADMIN', '超级管理员', 1, '全部权限，不可编辑、不可删除');
 
 -- 插入管理员账号。
 -- 初始密码不写在本文件里（git 里能查到的密码等于公开）：部署者自己生成随机强密码，
@@ -181,8 +187,8 @@ CREATE TABLE IF NOT EXISTS departments (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_departments_name ON departments(name) WHERE deleted = 0;
 
-INSERT INTO roles (name)
-SELECT 'DEPT_ADMIN'
+INSERT INTO roles (name, label, builtin, description)
+SELECT 'DEPT_ADMIN', '部门管理员', 1, '本部门文档上传与待解答问题'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'DEPT_ADMIN');
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS department_id BIGINT REFERENCES departments(id);
@@ -257,12 +263,12 @@ WHERE name = '就业指导中心' AND deleted = 0;
 -- v15：角色体系补全（与 migrate-v15-roles.sql 同步）
 -- 教师 TEACHER 启用；新增 审核员 REVIEWER、观察员 AUDITOR
 -- =============================================================
-INSERT INTO roles (name)
-SELECT 'REVIEWER'
+INSERT INTO roles (name, label, builtin, description)
+SELECT 'REVIEWER', '审核员', 1, '知识库审核、发布与下架'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'REVIEWER');
 
-INSERT INTO roles (name)
-SELECT 'AUDITOR'
+INSERT INTO roles (name, label, builtin, description)
+SELECT 'AUDITOR', '观察员', 1, '只读：统计、评价看板、审计日志、系统状态'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'AUDITOR');
 
 -- =============================================================

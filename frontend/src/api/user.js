@@ -28,3 +28,8 @@ export function setUserStatus(id, status) {
 export function resetUserPassword(id) {
   return request.put(`/admin/users/${id}/reset-password`)
 }
+
+/** 改角色与部门：data = { role, departmentId } */
+export function updateUserRole(id, data) {
+  return request.put(`/admin/users/${id}/role`, data)
+}
