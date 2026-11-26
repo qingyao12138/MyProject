@@ -2,12 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Audit</p>
         <h2 class="head-title">操作日志</h2>
-        <p class="head-sub">
-          记录登录、文档改动、审核、删除等敏感操作，用于追溯「谁、从哪、在什么时候、做了什么、成没成」。
-          查询接口不记录，避免淹没真正的关键操作。
-        </p>
+        <p class="head-sub">敏感操作的追溯记录</p>
       </div>
     </header>
 

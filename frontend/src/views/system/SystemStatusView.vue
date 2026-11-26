@@ -2,11 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Status</p>
         <h2 class="head-title">系统状态</h2>
-        <p class="head-sub">
-          依赖健康、运行时长、内存与接口耗时。答辩前看一眼这里，比翻日志更快确认「系统现在能不能答」。
-        </p>
+        <p class="head-sub">依赖健康与运行状态</p>
       </div>
       <div class="head-actions">
         <span class="mono refresh-note">{{ lastRefresh }}</span>

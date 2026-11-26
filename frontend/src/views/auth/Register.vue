@@ -1,7 +1,6 @@
 <template>
   <AuthShell>
     <div class="form-head">
-      <p class="form-eyebrow">Create account</p>
       <h2>注册账号</h2>
       <p class="form-sub">注册后默认开通学生权限</p>
     </div>
@@ -109,15 +108,6 @@ async function handleRegister() {
 <style scoped>
 .form-head {
   margin-bottom: 26px;
-}
-
-.form-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--brand);
-  margin-bottom: 10px;
 }
 
 .form-head h2 {

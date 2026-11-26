@@ -231,11 +231,8 @@ onMounted(async () => {
   <div class="page">
     <div class="page-head">
       <div>
-        <h2>权限配置</h2>
-        <p class="tip">
-          权限点决定「能做什么」，角色决定默认拥有哪些；账号可以在角色之上单独授予或收回。
-          保存后立即生效——后端每次请求都从数据库读取有效权限，不需要用户重新登录或重启服务。
-        </p>
+        <h2 class="head-title">权限配置</h2>
+        <p class="head-sub">角色权限可改，账号权限可单独授予或收回</p>
       </div>
       <el-tag type="warning" effect="plain">改动即时生效</el-tag>
     </div>
@@ -378,7 +375,7 @@ onMounted(async () => {
             </el-tag>
           </div>
 
-          <p class="tip" style="margin: 6px 0 12px">
+          <p class="note" style="margin: 6px 0 12px">
             勾选=该账号拥有此能力。若角色本身已包含，取消勾选即「收回」；角色没有的，勾选即「额外授予」。
           </p>
 
@@ -432,10 +429,6 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.page { padding: 20px 24px; }
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
-.page-head h2 { margin: 0 0 6px; font-size: 18px; }
-.tip { margin: 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.7; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 4px 0 12px; flex-wrap: wrap; }
 .toolbar-right { display: flex; align-items: center; gap: 10px; }
 .hint { font-size: 12.5px; color: var(--el-text-color-secondary); }

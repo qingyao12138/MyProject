@@ -88,11 +88,8 @@ onMounted(fetchList)
   <div class="page">
     <div class="page-head">
       <div>
-        <h2>部门答疑</h2>
-        <p class="tip">
-          学生提问未命中知识库时可提交到这里。你的回答会立即切块向量化入库——
-          之后学生再问同样的问题，系统会直接答出来。公共池的问题任何部门都可认领。
-        </p>
+        <h2 class="head-title">部门答疑</h2>
+        <p class="head-sub">学生没得到答案的问题，由各部门认领回答</p>
       </div>
       <el-radio-group :model-value="statusFilter" @update:model-value="switchStatus">
         <el-radio-button :value="0">待解答</el-radio-button>
@@ -163,10 +160,6 @@ onMounted(fetchList)
 </template>
 
 <style scoped>
-.page { padding: 20px 24px; max-width: 1080px; }
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
-.page-head h2 { margin: 0 0 6px; font-size: 18px; }
-.tip { margin: 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; max-width: 640px; }
 .cards { display: flex; flex-direction: column; gap: 12px; }
 .card { border: 1px solid var(--el-border-color); border-radius: 12px; padding: 14px 16px; background: var(--el-bg-color); }
 .card.done { opacity: .85; }

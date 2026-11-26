@@ -3,11 +3,9 @@
     <div ref="threadRef" class="thread">
       <!-- 空状态：一句招呼 + 可直接点的示例 -->
       <div v-if="!store.messages.length" class="welcome">
-        <p class="welcome-eyebrow">校内知识库 · 答案可溯源</p>
         <h2>有什么可以帮你？</h2>
         <p class="welcome-sub">
-          问奖学金、问补办卡、问流程都行。回答先检索校内文档，再组织成话，并标出依据的段落。
-          追问时我会记得上文，可以直接说「那要带什么材料」。
+          问奖学金、补办卡、办事流程都行。回答先检索校内文档，再组织成话，并标出依据段落。
         </p>
 
         <div class="suggest">
@@ -331,7 +329,7 @@
             <!-- 思考开关：只对本地模型有效，改的是"这一轮要不要先推理再作答"。
                  做成内联分段而不是弹层：档位只有四个，直接铺开比点两下更省事，
                  也免得弹层定位在输入框上方时被挡住。
-                 选中态除了按钮本身高亮，右侧再写一句"当前 · 轻度"，原因见 pickThink -->
+                 选中态只靠按钮高亮，切换时用一条提示把档位和预计耗时念出来（见 pickThink） -->
             <div class="think-seg">
               <el-icon :size="12" class="think-seg-icon" :class="{ 'is-on': store.thinkLevel !== 'off' }">
                 <MagicStick />
@@ -349,9 +347,6 @@
               >
                 {{ opt.short }}
               </button>
-              <span class="think-seg-now">
-                当前 · {{ nowThink.label }}<template v-if="store.thinkLevel !== 'off'">，约 {{ nowThink.time }}</template>
-              </span>
             </div>
           </div>
           <span class="composer-hint">Enter 发送 · Shift + Enter 换行</span>
@@ -647,14 +642,8 @@ const thinkOptions = [
   { value: 'high', short: '高', label: '深度', time: '1~3 分钟', desc: '反复推敲，个别题可能更久' }
 ]
 
-/** 当前档位对应的选项对象。取不到就按"关"兜底，模板里不会出现空白 */
-const nowThink = computed(
-  () => thinkOptions.find((o) => o.value === store.thinkLevel) || thinkOptions[0]
-)
-
 /**
- * 切换档位。
- * <p>
+ * 切换档位。 * <p>
  * 为什么要弹一条提示：这个分段控件本身只有四五个 12px 的小字，点的又是输入框角落，
  * 选中态一旦因为样式没生效或者眼睛没落到那儿，用户完全不知道自己刚选了什么——
  * 现场被问到过"点了没反应"。所以除了按钮高亮，再补一句右下角提示，
@@ -993,15 +982,6 @@ watch(inputText, () => {
   margin: auto 0;
   padding-bottom: 24px;
   animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.welcome-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #a29b8c;
-  margin-bottom: 12px;
 }
 
 .welcome h2 {
@@ -1861,15 +1841,6 @@ watch(inputText, () => {
 }
 
 /* 当前档位的一句话说明：小字跟在按钮右边，不占地方但把"选了什么"说清楚 */
-.think-seg-now {
-  font-size: 11.5px;
-  color: #8fa39b;
-  margin-left: 4px;
-  padding-left: 8px;
-  border-left: 1px solid var(--line);
-  white-space: nowrap;
-}
-
 .think-seg-btn {
   border: none;
   background: transparent;

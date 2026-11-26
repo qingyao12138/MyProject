@@ -2,9 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Analytics</p>
         <h2 class="head-title">数据统计</h2>
-        <p class="head-sub">问答记录、知识文档与注册用户的总体情况，用于观察哪些问题最常被问到、知识库还缺什么。</p>
+        <p class="head-sub">问答、文档与用户的整体情况</p>
       </div>
     </header>
 
@@ -25,7 +24,6 @@
             答案好评率
             <small>{{ feedback.total || 0 }} 次评价</small>
           </span>
-          <span class="panel-note mono">rating = 1 / -1</span>
         </div>
 
         <div v-if="feedback.total" class="rate">
@@ -46,7 +44,7 @@
         <div class="panel-head">
           <span class="panel-title">
             知识来源
-            <small>Top 10</small>
+            <small>前 10</small>
           </span>
           <span class="panel-note mono">按文档数</span>
         </div>
@@ -76,7 +74,6 @@
           近 14 天提问趋势
           <small>共 {{ trendTotal }} 条</small>
         </span>
-        <span class="panel-note mono">无提问的日期补 0</span>
       </div>
 
       <div v-if="trend.length" class="trend-wrap">
@@ -96,7 +93,7 @@
       <div class="panel-head">
         <span class="panel-title">
           热门问题
-          <small>Top 10</small>
+          <small>前 10</small>
         </span>
         <span class="panel-note mono">按提问次数排序</span>
       </div>
@@ -128,19 +125,19 @@ import { getStatistics } from '../../api/statistics'
 const statistics = ref({})
 
 const metrics = computed(() => [
-  { label: 'Total questions', value: statistics.value.totalQuestions || 0, note: '累计问答条数' },
-  { label: 'Sessions', value: statistics.value.totalSessions || 0, note: '独立会话数' },
-  { label: 'Users', value: statistics.value.totalUsers || 0, note: '注册用户数' },
+  { label: '累计提问', value: statistics.value.totalQuestions || 0, note: '含拒答与追问' },
+  { label: '独立会话', value: statistics.value.totalSessions || 0, note: '' },
+  { label: '注册用户', value: statistics.value.totalUsers || 0, note: '' },
   {
-    label: 'Documents',
+    label: '已发布文档',
     value: statistics.value.totalDocuments || 0,
-    note: `已发布 · 待审 ${statistics.value.pendingDocuments || 0}`
+    note: `待审 ${statistics.value.pendingDocuments || 0} 份`
   },
-  { label: 'Chunks', value: statistics.value.totalChunks || 0, note: '可检索分块数' },
+  { label: '可检索分块', value: statistics.value.totalChunks || 0, note: '' },
   {
-    label: 'Offline',
+    label: '已下架',
     value: statistics.value.offlineDocuments || 0,
-    note: '已下架文档'
+    note: '不参与检索'
   }
 ])
 
@@ -212,10 +209,9 @@ async function fetchStatistics() {
 
 .metric-label {
   display: block;
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: #a3aca6;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
 }
 
 .metric-value {
@@ -264,7 +260,11 @@ async function fetchStatistics() {
 
 /* ---------- 好评率 ---------- */
 .rate {
-  padding: 20px 22px 24px;
+  padding: 28px 26px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 220px;
 }
 
 .rate-num {

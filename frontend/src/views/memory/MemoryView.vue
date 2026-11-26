@@ -2,12 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Memory</p>
         <h2 class="head-title">我的记忆</h2>
-        <p class="head-sub">
-          这里存的是「关于你本人」的长期信息，换会话、关掉页面都还在，问答时会自动带上。
-          一次对话里说过的话由会话上下文负责，不进这里。
-        </p>
+        <p class="head-sub">关于你本人的长期信息，问答时自动带上</p>
       </div>
 
       <div class="panel-actions">
@@ -43,7 +39,7 @@
       <div class="panel-head">
         <span class="panel-title">
           记忆条目
-          <small>{{ memories.length }} items</small>
+          <small>共 {{ memories.length }} 条</small>
         </span>
         <div class="head-tools">
           <el-button text class="refresh" @click="fetchList">刷新</el-button>

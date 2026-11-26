@@ -2,11 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Knowledge base</p>
         <h2 class="head-title">知识库管理</h2>
-        <p class="head-sub">
-          上传的文档需审核通过才会切片向量化，进入问答检索范围。删除文档会同时清理对应向量。
-        </p>
+        <p class="head-sub">上传、审核与检索范围管理</p>
       </div>
 
       <div v-if="canUpload" class="panel-actions">
@@ -72,7 +69,7 @@
       <div class="panel-head">
         <span class="panel-title">
           文档列表
-          <small>{{ total }} files</small>
+          <small>共 {{ total }} 份</small>
         </span>
         <el-button text class="refresh" @click="fetchDocuments">刷新</el-button>
       </div>

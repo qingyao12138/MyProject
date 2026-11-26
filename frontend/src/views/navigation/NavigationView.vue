@@ -1,135 +1,89 @@
 <template>
-  <div class="page">
+  <div class="page nav-page">
     <header class="page-head">
-      <div>
-        <p class="eyebrow">Service guide</p>
+      <div class="head-copy">
         <h2 class="head-title">办事导航</h2>
-        <p class="head-sub">校园事务一次看全：办理部门、所需材料、步骤与联系方式。</p>
+        <p class="head-sub">校园事务的办理部门、材料与步骤</p>
       </div>
 
       <div class="panel-actions">
         <el-input
           v-model="keyword"
-          placeholder="搜索办事事项…"
+          placeholder="搜索事项或部门"
           clearable
           class="search"
-          @keyup.enter="fetchList"
-          @clear="fetchList"
         >
           <template #prefix>
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
         <el-button v-if="userStore.isAdmin()" type="primary" @click="showAddDialog">
-          <el-icon class="btn-icon"><Plus /></el-icon>
           添加事项
         </el-button>
       </div>
     </header>
 
-    <div v-if="navigationList.length" v-loading="loading" class="grid">
-      <article v-for="(item, i) in navigationList" :key="item.id" class="item">
-        <div class="item-top">
-          <span class="mono item-no">{{ String(i + 1).padStart(2, '0') }}</span>
-          <span class="chip">{{ item.department || '未标注部门' }}</span>
-          <span v-if="parseMaterials(item.materials).length" class="item-count mono">
-            {{ parseMaterials(item.materials).length }} 项材料
-          </span>
-        </div>
+    <div v-if="loading" v-loading="loading" class="loading-slot"></div>
 
-        <h3>{{ item.title }}</h3>
+    <div v-else-if="!navigationList.length" class="empty">
+      <h3>还没有办事事项</h3>
+      <p>在「问答」里直接提问同样能得到答案，比如「宿舍报修找谁」。</p>
+      <el-button v-if="userStore.isAdmin()" type="primary" plain @click="showAddDialog">
+        添加第一条
+      </el-button>
+    </div>
 
-        <ol class="steps">
-          <li v-for="(step, si) in previewSteps(item.steps)" :key="si">{{ step }}</li>
-          <li v-if="parseSteps(item.steps).length > 3" class="steps-more">
-            还有 {{ parseSteps(item.steps).length - 3 }} 步
+    <div v-else class="layout">
+      <nav class="index" aria-label="办事事项">
+        <p class="index-meta">共 {{ filtered.length }} 项</p>
+
+        <ul v-if="filtered.length">
+          <li v-for="item in filtered" :key="item.id">
+            <button
+              type="button"
+              class="row"
+              :class="{ 'is-active': current && current.id === item.id }"
+              :aria-current="current && current.id === item.id ? 'true' : undefined"
+              @click="select(item)"
+            >
+              <span class="row-title">{{ item.title }}</span>
+              <span class="row-dept">{{ item.department || '未标注部门' }}</span>
+            </button>
           </li>
-        </ol>
+        </ul>
 
-        <div class="item-foot">
-          <span class="mono item-contact">{{ item.contact || '联系方式待补' }}</span>
-          <span class="item-open">
-            查看流程
-            <el-icon :size="12"><Right /></el-icon>
-          </span>
-        </div>
+        <p v-else class="index-none">没有匹配的事项</p>
+      </nav>
 
-        <button
-          type="button"
-          class="item-hit"
-          :aria-label="`查看 ${item.title} 的完整流程`"
-          @click="showDetail(item)"
-        ></button>
-      </article>
-    </div>
-
-    <div v-else-if="!loading" class="panel">
-      <div class="blank">
-        暂无办事事项数据。直接到「问答」里提问即可，比如「宿舍报修找谁」「补办校园卡要多少钱」，
-        答案会从知识库原文里带出处给出。
+      <div v-if="current" class="sheet-wrap">
+        <NavDetail
+          :item="current"
+          :admin="userStore.isAdmin()"
+          @ask="askAbout"
+          @remove="handleDelete"
+        />
       </div>
     </div>
 
-    <!-- 详情抽屉 -->
-    <el-drawer v-model="detailVisible" :title="currentItem?.title" size="480px" direction="rtl">
-      <div v-if="currentItem" class="detail">
-        <div class="detail-facts">
-          <div>
-            <span class="fact-label">办理部门</span>
-            <span class="fact-value">{{ currentItem.department || '—' }}</span>
-          </div>
-          <div>
-            <span class="fact-label">联系方式</span>
-            <span class="fact-value">{{ currentItem.contact || '—' }}</span>
-          </div>
-          <div>
-            <span class="fact-label">信息来源</span>
-            <span class="fact-value">{{ currentItem.source || '—' }}</span>
-          </div>
-        </div>
-
-        <section class="detail-block">
-          <h4>办理步骤</h4>
-          <ol class="detail-steps">
-            <li v-for="(step, i) in parseSteps(currentItem.steps)" :key="i">
-              <span class="step-no mono">{{ String(i + 1).padStart(2, '0') }}</span>
-              <span class="step-text">{{ step }}</span>
-            </li>
-          </ol>
-        </section>
-
-        <section class="detail-block">
-          <h4>所需材料</h4>
-          <ul v-if="parseMaterials(currentItem.materials).length" class="materials">
-            <li v-for="(m, i) in parseMaterials(currentItem.materials)" :key="i">
-              <el-icon :size="12"><Check /></el-icon>
-              {{ m }}
-            </li>
-          </ul>
-          <p v-else class="muted">未标注材料清单。</p>
-        </section>
-
-        <div class="detail-actions">
-          <el-button
-            v-if="userStore.isAdmin()"
-            type="danger"
-            plain
-            class="danger-btn"
-            @click="handleDelete(currentItem.id)"
-          >
-            删除该事项
-          </el-button>
-          <el-button type="primary" plain @click="askAbout(currentItem)">
-            就这个流程提问
-          </el-button>
-          <el-button @click="detailVisible = false">关闭</el-button>
-        </div>
-      </div>
+    <!-- 窄屏：详情用抽屉，避免右侧面板被挤成一条 -->
+    <el-drawer
+      v-model="drawerVisible"
+      :with-header="false"
+      size="92%"
+      direction="rtl"
+      class="nav-drawer"
+    >
+      <NavDetail
+        v-if="current"
+        :item="current"
+        :admin="userStore.isAdmin()"
+        @ask="askAbout"
+        @remove="handleDelete"
+      />
     </el-drawer>
 
-    <!-- 添加对话框 -->
-    <el-dialog v-model="addVisible" title="添加办事事项" width="600">
-      <el-form :model="addForm" label-width="90px">
+    <el-dialog v-model="addVisible" title="添加办事事项" width="560">
+      <el-form :model="addForm" label-width="86px">
         <el-form-item label="事项名称" required>
           <el-input v-model="addForm.title" placeholder="例如：校园卡补办" />
         </el-form-item>
@@ -137,7 +91,7 @@
           <el-input v-model="addForm.department" placeholder="例如：学生服务中心" />
         </el-form-item>
         <el-form-item label="联系方式">
-          <el-input v-model="addForm.contact" placeholder="例如：行政楼 102 / 0571-xxxxxxxx" />
+          <el-input v-model="addForm.contact" placeholder="例如：学生服务中心 办事大厅" />
         </el-form-item>
         <el-form-item label="办理步骤">
           <el-input
@@ -155,8 +109,8 @@
             placeholder="每行一项材料"
           />
         </el-form-item>
-        <el-form-item label="信息来源">
-          <el-input v-model="addForm.source" placeholder="例如：学生手册 2024 版" />
+        <el-form-item label="依据">
+          <el-input v-model="addForm.source" placeholder="例如：学生手册" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -168,10 +122,11 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Right, Plus, Check } from '@element-plus/icons-vue'
+import { Search } from '@element-plus/icons-vue'
+import NavDetail from '../../components/NavDetail.vue'
 import { getNavigationList, addNavigation, deleteNavigation } from '../../api/navigation'
 import { useUserStore } from '../../stores/user'
 
@@ -181,21 +136,9 @@ const router = useRouter()
 const loading = ref(false)
 const keyword = ref('')
 const navigationList = ref([])
-const detailVisible = ref(false)
-
-/**
- * 带着事项名去问答页。
- * 不再替用户把问题写全：导航里有步骤和材料，但"我要问什么"只有用户知道
- * （是问材料、问地点，还是问能不能代办），预填一个半成品反而要删。
- * 只把事项名带过去拼成一句完整问句，用户可以直接发，也可以接着改。
- */
-function askAbout(item) {
-  if (!item) return
-  detailVisible.value = false
-  router.push({ path: '/chat', query: { q: `办理「${item.title}」需要什么材料和流程？` } })
-}
+const activeId = ref(null)
+const drawerVisible = ref(false)
 const addVisible = ref(false)
-const currentItem = ref(null)
 
 const addForm = reactive({
   title: '',
@@ -206,45 +149,61 @@ const addForm = reactive({
   source: ''
 })
 
-onMounted(() => {
-  fetchList()
+/**
+ * 搜索在本地做：事项只有个位数到几十条，一次取全比每次敲键都打一次接口更快，
+ * 也不会出现"输入时列表闪一下空白"。接口仍支持 keyword，留给数据量变大后的服务端检索。
+ */
+const filtered = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return navigationList.value
+  return navigationList.value.filter((it) =>
+    [it.title, it.department, it.contact, it.materials, it.steps]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(kw))
+  )
 })
+
+const current = computed(() => {
+  const list = filtered.value
+  if (!list.length) return null
+  return list.find((it) => it.id === activeId.value) || list[0]
+})
+
+watch(filtered, (list) => {
+  if (list.length && !list.some((it) => it.id === activeId.value)) {
+    activeId.value = list[0].id
+  }
+})
+
+onMounted(fetchList)
 
 async function fetchList() {
   loading.value = true
   try {
-    const res = await getNavigationList(keyword.value)
-    navigationList.value = res.data
+    const res = await getNavigationList()
+    navigationList.value = res.data || []
+    if (navigationList.value.length) activeId.value = navigationList.value[0].id
   } catch (error) {
-    console.error('获取列表失败', error)
+    console.error('获取办事事项失败', error)
   } finally {
     loading.value = false
   }
 }
 
-function parseLines(text) {
-  if (!text) return []
-  return String(text)
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^\s*\d+\s*[.、)．]\s*/, '').trim())
-    .filter(Boolean)
+/** 窄屏没有右侧面板，点条目直接开抽屉 */
+function select(item) {
+  activeId.value = item.id
+  if (window.matchMedia('(max-width: 900px)').matches) drawerVisible.value = true
 }
 
-function parseSteps(steps) {
-  return parseLines(steps)
-}
-
-function parseMaterials(materials) {
-  return parseLines(materials)
-}
-
-function previewSteps(steps) {
-  return parseSteps(steps).slice(0, 3)
-}
-
-function showDetail(item) {
-  currentItem.value = item
-  detailVisible.value = true
+/**
+ * 带着事项名去问答页。不替用户把问题写全：导航里有步骤和材料，
+ * 但"要问什么"只有用户知道（材料、地点、能否代办），只拼一句完整问句，可改可直发。
+ */
+function askAbout(item) {
+  if (!item) return
+  drawerVisible.value = false
+  router.push({ path: '/chat', query: { q: `办理「${item.title}」需要什么材料和流程？` } })
 }
 
 function showAddDialog() {
@@ -260,296 +219,184 @@ function showAddDialog() {
 }
 
 async function handleAdd() {
-  if (!addForm.title) {
+  if (!addForm.title.trim()) {
     ElMessage.error('请输入事项名称')
     return
   }
   try {
     await addNavigation(addForm)
-    ElMessage.success('添加成功')
+    ElMessage.success('已添加')
     addVisible.value = false
-    fetchList()
+    await fetchList()
   } catch (error) {
     console.error('添加失败', error)
   }
 }
 
-async function handleDelete(id) {
+async function handleDelete(item) {
+  const id = typeof item === 'object' ? item.id : item
   try {
-    await ElMessageBox.confirm('删除后该事项将从导航中移除，确定继续？', '删除事项', {
+    await ElMessageBox.confirm('删除后该事项将从导航中移除。', '删除事项', {
       type: 'warning',
       confirmButtonText: '删除',
       cancelButtonText: '取消'
     })
     await deleteNavigation(id)
-    ElMessage.success('删除成功')
-    detailVisible.value = false
-    fetchList()
+    ElMessage.success('已删除')
+    drawerVisible.value = false
+    await fetchList()
   } catch (error) {
-    if (error !== 'cancel') {
-      console.error('删除失败', error)
-    }
+    if (error !== 'cancel') console.error('删除失败', error)
   }
 }
 </script>
 
 <style scoped>
+.head-copy .head-sub {
+  margin-top: 8px;
+}
+
 .search {
   width: 240px;
 }
 
-.btn-icon {
-  margin-right: 4px;
+.loading-slot {
+  height: 320px;
 }
 
-.grid {
+/* 左目录 + 右详情：个位数的条目量用这种版式，比卡片墙更清爽 */
+.layout {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  min-height: 80px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
 }
 
-.item {
-  position: relative;
+.index {
+  position: sticky;
+  top: 8px;
+}
+
+.index-meta {
+  font-size: 12px;
+  color: var(--ink-3);
+  padding: 0 14px 10px;
+}
+
+.index ul {
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.row {
   display: flex;
   flex-direction: column;
-  padding: 18px 20px 16px;
+  gap: 4px;
+  width: 100%;
+  padding: 13px 14px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-left: 2px solid transparent;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.row:hover {
+  background: var(--paper-2);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.row.is-active {
+  background: var(--brand-tint);
+  border-left-color: var(--brand);
+}
+
+.row-title {
+  font-family: var(--font-display);
+  font-size: 15.5px;
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+.row-dept {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.index-none {
+  font-size: 13px;
+  color: var(--ink-3);
+  padding: 18px 14px;
+}
+
+.sheet-wrap {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-1);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease,
-    box-shadow 0.2s ease;
+  min-height: 460px;
 }
 
-.item:hover {
-  transform: translateY(-2px);
-  border-color: #c9ded6;
-  box-shadow: 0 14px 30px -22px rgba(23, 32, 29, 0.55);
-}
-
-.item-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.item-no {
-  color: #b6beb8;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-}
-
-.item-count {
-  margin-left: auto;
-  font-size: 10.5px;
-  color: #a3aca6;
-  letter-spacing: 0.04em;
-}
-
-.item h3 {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.005em;
-}
-
-.steps {
-  list-style: none;
-  counter-reset: step;
-  margin-top: 12px;
-  flex: 1;
-}
-
-.steps li {
-  position: relative;
-  counter-increment: step;
-  padding-left: 22px;
-  margin-bottom: 7px;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--ink-2);
-}
-
-.steps li::before {
-  content: counter(step);
-  position: absolute;
-  left: 0;
-  top: 2px;
-  width: 15px;
-  height: 15px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--line-strong);
-  font-family: var(--font-mono);
-  font-size: 9px;
-  color: #97a19b;
-}
-
-.steps .steps-more {
-  padding-left: 22px;
-  font-size: 12px;
-  color: #a3aca6;
-}
-
-.steps .steps-more::before {
-  content: '···';
-  border-color: transparent;
-  letter-spacing: -1px;
-}
-
-.item-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.item-contact {
-  font-size: 11px;
-  color: #a3aca6;
-  letter-spacing: 0.03em;
-}
-
-.item-open {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--brand);
-  font-weight: 500;
-}
-
-.item-hit {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border: none;
-  background: transparent;
+.empty {
+  padding: 72px 24px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--r-lg);
-  cursor: pointer;
 }
 
-.item-hit:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-/* 抽屉 */
-.detail-facts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--line);
-}
-
-.detail-facts > div:last-child {
-  grid-column: 1 / -1;
-}
-
-.fact-label {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #a3aca6;
-  margin-bottom: 3px;
-}
-
-.fact-value {
-  font-size: 13.5px;
-  color: var(--ink);
-}
-
-.detail-block {
-  margin-top: 24px;
-}
-
-.detail-block h4 {
-  font-size: 13px;
+.empty h3 {
+  font-family: var(--font-display);
+  font-size: 18px;
   font-weight: 600;
   color: var(--ink);
-  margin-bottom: 12px;
-  letter-spacing: 0.02em;
 }
 
-.detail-steps {
-  list-style: none;
-}
-
-.detail-steps li {
-  display: flex;
-  gap: 12px;
-  padding: 11px 0;
-  border-bottom: 1px dashed var(--line);
-}
-
-.detail-steps li:last-child {
-  border-bottom: none;
-}
-
-.step-no {
-  color: var(--brand);
-  font-size: 11px;
-  padding-top: 2px;
-  letter-spacing: 0.06em;
-}
-
-.step-text {
-  font-size: 13.5px;
-  line-height: 1.75;
-  color: var(--ink-2);
-}
-
-.materials {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.materials li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  color: var(--ink-2);
-}
-
-.materials .el-icon {
-  color: var(--brand);
-}
-
-.detail-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 32px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-
-.danger-btn {
-  margin-right: auto;
+.empty p {
+  margin: 10px auto 22px;
+  max-width: 42ch;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-3);
 }
 
 @media (max-width: 900px) {
-  .grid {
+  .layout {
     grid-template-columns: 1fr;
+    gap: 0;
   }
+
+  .sheet-wrap {
+    display: none;
+  }
+
   .search {
     width: 100%;
   }
+
   .panel-actions {
     width: 100%;
-    flex-wrap: wrap;
   }
+
+  .row {
+    padding: 15px 4px;
+  }
+
+  .index-meta {
+    padding-left: 4px;
+  }
+}
+</style>
+
+<style>
+/* 抽屉里复用同一份详情组件，去掉 Element 默认内边距 */
+.nav-drawer .el-drawer__body {
+  padding: 0;
 }
 </style>

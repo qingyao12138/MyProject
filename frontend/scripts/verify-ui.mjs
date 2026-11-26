@@ -142,6 +142,27 @@ ok = await step('知识库页（上传 + 分页 + 表格）', async () => {
   return `${rows} 行，分页器 ${pager} 个`
 }) && ok
 
+ok = await step('办事导航（左目录 + 右详情）', async () => {
+  await page.goto(`${BASE}/navigation`, { waitUntil: 'networkidle' })
+  await page.waitForSelector('.row', { timeout: 15000 })
+  const rows = await page.locator('.row').count()
+  const first = (await page.locator('.row').first().innerText()).split('\n')[0]
+  const panelTitle = (await page.locator('.sheet-title h3').innerText()).trim()
+  const steps = await page.locator('.steps li').count()
+  if (panelTitle !== first) throw new Error(`详情标题与选中项不一致：${first} vs ${panelTitle}`)
+  // 点第二条，右侧详情应跟着换
+  await page.locator('.row').nth(1).click()
+  await page.waitForTimeout(300)
+  const second = (await page.locator('.row').nth(1).innerText()).split('\n')[0]
+  const nowTitle = (await page.locator('.sheet-title h3').innerText()).trim()
+  if (nowTitle !== second) throw new Error(`切换后详情未更新：${second} vs ${nowTitle}`)
+  await page.screenshot({ path: path.join(SHOT, '3b-navigation.png') })
+  // 「就这个流程提问」应带着事项名跳到问答页
+  await page.getByRole('button', { name: '就这个流程提问' }).click()
+  await page.waitForURL('**/chat?q=*', { timeout: 10000 })
+  return `${rows} 项，默认「${first}」，切换生效，提问跳转正常`
+}) && ok
+
 ok = await step('权限设置页（tabs + checkbox）', async () => {
   await page.goto(`${BASE}/permissions`, { waitUntil: 'networkidle' })
   await page.waitForSelector('.el-tabs__item', { timeout: 15000 })

@@ -1,7 +1,6 @@
 <template>
   <AuthShell>
     <div class="form-head">
-      <p class="form-eyebrow">Sign in</p>
       <h2>登录工作台</h2>
       <p class="form-sub">使用学号或管理员账号进入</p>
     </div>
@@ -106,15 +105,6 @@ async function handleLogin() {
 <style scoped>
 .form-head {
   margin-bottom: 28px;
-}
-
-.form-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--brand);
-  margin-bottom: 10px;
 }
 
 .form-head h2 {

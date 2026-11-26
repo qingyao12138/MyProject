@@ -157,11 +157,8 @@ onMounted(fetchList)
   <div class="page">
     <div class="page-head">
       <div>
-        <h2>用户管理</h2>
-        <p class="tip">
-          学生自行注册；教师、审核员、观察员、部门管理员在这里创建。
-          禁用解决"人走了账号还在"，重置密码解决"密码忘了"。
-        </p>
+        <h2 class="head-title">用户管理</h2>
+        <p class="head-sub">创建账号、分配角色与部门</p>
       </div>
       <el-button type="primary" @click="openCreate">新建账号</el-button>
     </div>
@@ -252,10 +249,6 @@ onMounted(fetchList)
 </template>
 
 <style scoped>
-.page { padding: 20px 24px; }
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
-.page-head h2 { margin: 0 0 6px; font-size: 18px; }
-.tip { margin: 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; max-width: 620px; }
 .toolbar { display: flex; gap: 10px; margin-bottom: 12px; }
 .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
 .form-tip { margin: 0 0 4px 80px; font-size: 11.5px; color: var(--el-text-color-secondary); line-height: 1.6; }

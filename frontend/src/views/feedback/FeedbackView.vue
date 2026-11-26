@@ -2,9 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Feedback</p>
         <h2 class="head-title">意见反馈</h2>
-        <p class="head-sub">学生指出回答有误或信息过期，管理员处理后可用于补充知识库。</p>
+        <p class="head-sub">用户反馈的问题与处理状态</p>
       </div>
 
       <div class="panel-actions">
@@ -19,7 +18,7 @@
       <div class="panel-head">
         <span class="panel-title">
           反馈列表
-          <small>{{ feedbackList.length }} items</small>
+          <small>共 {{ feedbackList.length }} 条</small>
         </span>
         <el-button text class="refresh" @click="fetchList">刷新</el-button>
       </div>

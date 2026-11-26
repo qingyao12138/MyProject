@@ -115,11 +115,8 @@ onMounted(fetchList)
   <div class="page">
     <div class="page-head">
       <div>
-        <h2>部门管理</h2>
-        <p class="tip">
-          每个部门设一个管理员账号，负责解答本部门待解答问题、上传本部门资料。
-          部门不存在时先创建部门，再为其创建账号。
-        </p>
+        <h2 class="head-title">部门管理</h2>
+        <p class="head-sub">为每个部门设置管理员与联系方式</p>
       </div>
       <el-button type="primary" @click="openCreate">新建部门</el-button>
     </div>
@@ -174,7 +171,7 @@ onMounted(fetchList)
     </el-dialog>
 
     <el-dialog v-model="adminDialog" title="创建部门管理员" width="440px">
-      <p class="tip" style="margin-bottom:12px">
+      <p class="note" style="margin-bottom:12px">
         为「{{ adminForm.deptName }}」创建专用账号。一个部门可以有多个账号（多人轮值时
         每人一个，审计日志能区分操作人）。密码用后转交部门，建议对方登录后自行修改。
       </p>
@@ -196,10 +193,6 @@ onMounted(fetchList)
 </template>
 
 <style scoped>
-.page { padding: 20px 24px; }
-.page-head { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; gap: 16px; }
-.page-head h2 { margin: 0 0 6px; font-size: 18px; }
-.tip { margin: 0; font-size: 12.5px; color: var(--el-text-color-secondary); line-height: 1.6; }
 .dept-table { border-radius: 10px; }
 .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
 .more { margin-left: 6px; font-size: 11.5px; color: var(--el-text-color-secondary); }

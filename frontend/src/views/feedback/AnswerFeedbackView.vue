@@ -2,9 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Answer Rating</p>
         <h2 class="head-title">评价看板</h2>
-        <p class="head-sub">每条 AI 回答下的赞与踩，用来算满意度、看开思考值不值、找知识库缺口。</p>
+        <p class="head-sub">回答的赞与踩，看满意度与知识缺口</p>
       </div>
 
       <div class="panel-actions">

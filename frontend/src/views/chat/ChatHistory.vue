@@ -2,9 +2,8 @@
   <div class="page">
     <header class="page-head">
       <div>
-        <p class="eyebrow">Chat history</p>
         <h2 class="head-title">问答历史</h2>
-        <p class="head-sub">按时间倒序保存的提问记录，点开任意一条可看完整回答与引用文档。</p>
+        <p class="head-sub">全部提问记录，可回看回答与引用</p>
       </div>
       <div class="head-tools">
         <el-input
