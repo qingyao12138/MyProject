@@ -10,42 +10,13 @@
         </div>
 
         <div class="stage-copy">
-          <p class="stage-eyebrow">RAG · 检索增强生成</p>
           <h1>把校园规章<br />问成一句人话。</h1>
           <p class="lede">
-            提问先在知识库中检索，再交给大模型组织回答，并给出原文出处。答案有依据，才敢照着办。
+            提问先在知识库中检索，再交给模型组织回答，并标出原文出处。
           </p>
         </div>
 
-        <ul class="facts">
-          <li>
-            <span class="facts-idx">01</span>
-            <div>
-              <strong>知识库可溯源</strong>
-              <span>文档解析、切片、向量化、审核发布，每一步留痕</span>
-            </div>
-          </li>
-          <li>
-            <span class="facts-idx">02</span>
-            <div>
-              <strong>办事流程有路线</strong>
-              <span>部门、材料、步骤、联系方式，一次讲清</span>
-            </div>
-          </li>
-          <li>
-            <span class="facts-idx">03</span>
-            <div>
-              <strong>校内本地部署</strong>
-              <span>对话与向量模型都跑在本机，资料不出校门</span>
-            </div>
-          </li>
-        </ul>
-
-        <div class="stage-foot">
-          <span>高校智能问答与办事导航系统</span>
-          <span class="stage-foot-dot"></span>
-          <span>v1.0</span>
-        </div>
+        <p class="stage-meta">知识库可溯源 · 办事流程有路线 · 模型跑在校内</p>
       </div>
     </section>
 
@@ -144,15 +115,6 @@
   padding-top: 48px;
 }
 
-.stage-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: rgba(233, 241, 237, 0.55);
-  margin-bottom: 18px;
-}
-
 .stage-copy h1 {
   font-family: var(--font-display);
   font-size: clamp(34px, 3.6vw, 50px);
@@ -170,59 +132,14 @@
   color: rgba(233, 241, 237, 0.68);
 }
 
-.facts {
-  list-style: none;
-  margin-top: 42px;
-  display: grid;
-  gap: 2px;
+/* 底部一行能力概述：不用列表、不用编号，压低到"注脚"的量级 */
+.stage-meta {
+  margin-top: 34px;
+  padding-top: 18px;
   border-top: 1px solid rgba(233, 241, 237, 0.12);
-}
-
-.facts li {
-  display: flex;
-  gap: 16px;
-  padding: 16px 0;
-  border-bottom: 1px solid rgba(233, 241, 237, 0.09);
-}
-
-.facts-idx {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: rgba(233, 241, 237, 0.4);
-  padding-top: 3px;
-}
-
-.facts strong {
-  display: block;
-  font-size: 14px;
-  font-weight: 600;
-  color: #eef4f0;
-  letter-spacing: 0.01em;
-}
-
-.facts div span {
-  display: block;
-  margin-top: 3px;
   font-size: 12.5px;
-  color: rgba(233, 241, 237, 0.55);
-}
-
-.stage-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 30px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: rgba(233, 241, 237, 0.35);
-}
-
-.stage-foot-dot {
-  width: 3px;
-  height: 3px;
-  border-radius: 50%;
-  background: currentColor;
+  letter-spacing: 0.04em;
+  color: rgba(233, 241, 237, 0.42);
 }
 
 /* ---- 右表单 ---- */
@@ -243,10 +160,8 @@
 .form-foot {
   max-width: 348px;
   margin: 36px auto 0;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: #a8b0aa;
+  font-size: 12px;
+  color: var(--ink-3);
 }
 
 @media (max-width: 960px) {
@@ -271,8 +186,7 @@
     font-size: 13px;
     line-height: 1.75;
   }
-  .facts,
-  .stage-foot {
+  .stage-meta {
     display: none;
   }
   .form-side {

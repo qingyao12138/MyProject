@@ -180,7 +180,7 @@
                     依据
                   </span>
                   <button
-                    v-for="entry in orderedSources(msg.sources, msg.streaming)"
+                    v-for="entry in visibleCites(msg, i)"
                     :key="entry.ref"
                     type="button"
                     class="cite"
@@ -189,7 +189,7 @@
                     @click="openSource(entry.source, entry.ref - 1)"
                   >
                     <span class="cite-idx">[{{ entry.ref }}]</span>
-                    {{ displayDocName(entry.source.documentName) }}
+                    <span class="cite-name">{{ displayDocName(entry.source.documentName) }}</span>
                     <em v-if="entry.source.similarity != null" class="cite-sim">
                       {{ Math.round(entry.source.similarity * 100) }}%
                     </em>
@@ -200,6 +200,16 @@
                       title="查看官网原文"
                       @click.stop="openOriginal(entry.source)"
                     ><el-icon :size="11"><Link /></el-icon></em>
+                  </button>
+                  <!-- 一条答案引用二十几个文档时，全铺开会变成一堵墙。
+                       先给前几条，其余折起来 -->
+                  <button
+                    v-if="msg.sources.length > CITE_LIMIT"
+                    type="button"
+                    class="cite-more"
+                    @click="toggleCites(msg, i)"
+                  >
+                    {{ isCitesOpen(msg, i) ? '收起' : `另有 ${msg.sources.length - CITE_LIMIT} 条` }}
                   </button>
                 </div>
 
@@ -391,31 +401,42 @@
         >
           查看官网原文 ↗
         </a>
-        <div class="src-meta">
-          <!-- 只有解析器真的给出页码时才显示。历史数据里全是写死的 1，
-               显示「第 1 页」等于撒谎 -->
-          <span v-if="activeSource.pageNum">第 {{ activeSource.pageNum }} 页</span>
-          <span v-if="activeSource.chunkId" class="mono">块 #{{ activeSource.chunkId }}</span>
-          <span v-if="activeSource.similarity != null" class="mono">
-            语义 {{ (activeSource.similarity * 100).toFixed(1) }}%
-          </span>
-          <span v-if="activeSource.keywordScore != null" class="mono">
-            关键词 {{ (activeSource.keywordScore * 100).toFixed(1) }}%
-          </span>
-          <span v-if="activeSource.rerankScore != null" class="mono">
-            重排 {{ (activeSource.rerankScore * 100).toFixed(1) }}%
-          </span>
-          <span v-if="activeSource.citeOrder != null" class="mono">
-            第 {{ activeSource.citeOrder }} 处被引用
-          </span>
+        <div v-if="hasSourceFacts(activeSource)" class="src-facts">
+          <!-- 学生只需要知道「哪一页、第几处引用」；三种分数收进「检索细节」，
+               答辩要讲混合检索时再点开，默认不占视线 -->
+          <p class="src-line">
+            <!-- 只有解析器真的给出页码时才显示。历史数据里全是写死的 1，
+                 显示「第 1 页」等于撒谎 -->
+            <span v-if="activeSource.pageNum">第 {{ activeSource.pageNum }} 页</span>
+            <span v-if="activeSource.citeOrder">第 {{ activeSource.citeOrder }} 处被引用</span>
+          </p>
+          <details
+            v-if="activeSource.chunkId || activeSource.similarity != null || activeSource.keywordScore != null || activeSource.rerankScore != null"
+            class="src-scores"
+          >
+            <summary>检索细节</summary>
+            <div class="src-scores-body">
+              <span v-if="activeSource.chunkId">块 #{{ activeSource.chunkId }}</span>
+              <span v-if="activeSource.similarity != null">
+                语义 {{ (activeSource.similarity * 100).toFixed(1) }}%
+              </span>
+              <span v-if="activeSource.keywordScore != null">
+                关键词 {{ (activeSource.keywordScore * 100).toFixed(1) }}%
+              </span>
+              <span v-if="activeSource.rerankScore != null">
+                重排 {{ (activeSource.rerankScore * 100).toFixed(1) }}%
+              </span>
+            </div>
+          </details>
         </div>
         <div v-if="activeFull" class="src-tip">完整原文 · 黄色高亮为命中的切片</div>
-        <div class="src-text">
+        <div v-if="activeFull || activeSource.content" class="src-text">
           <template v-if="activeFull">{{ activeFull.before }}<mark class="src-hl">{{ activeFull.hit }}</mark>{{ activeFull.after }}</template>
-          <template v-else>
-            {{ activeSource.content || '这条引用来自历史记录，原文未随记录保存。可在知识库中打开原文档查看。' }}
-          </template>
+          <template v-else>{{ activeSource.content }}</template>
         </div>
+        <!-- 历史记录只存了引用片段，原文没跟着存。这种情况给一句话说明，
+             不要用空框子冒充"原文区" -->
+        <p v-else class="src-empty">这条引用来自历史记录，原文未随记录保存。可在知识库中打开原文档查看。</p>
       </div>
     </el-drawer>
 
@@ -743,17 +764,34 @@ function scrollToBottom(force = false) {
 }
 
 /**
- * 展示用的文档名：去掉爬虫入库时拼的「_文章ID」尾巴和 .txt 扩展名。
+ * 展示用的文档名：去掉扩展名，以及爬虫入库时拼的「_文章ID」「_日期」尾巴。
  *
- * 文件名形如「关于清缴毕业生欠费的通知_19751.txt」，19751 是官网 CMS 的文章 ID，
- * 只作内部溯源用；对读者它是一串无意义的数字。官网栏目页（下载专区_job_3576.txt）
- * 和人工上传的附件（xxx.pdf）不在替换之列，原样显示。
- * 库里的 filename 保持原样——溯源能力不能因为展示好看就丢掉。
+ * 形如「关于清缴毕业生欠费的通知_19751.txt」「xxx_2650601356_1.md」
+ * 「2019-03-05_2019」，后面那串数字是 CMS 的文章 ID 或日期，只作内部溯源；
+ * 对读者是无意义的噪音。库里的 filename 保持原样——溯源能力不能因为好看就丢。
+ *
+ * 注意有些文件是双扩展名（`..._2410.htm.txt`，抓取时又补了一次），
+ * 所以扩展名要一次剥干净，不能只 replace 一次。
  */
-const DOC_ID_TAIL = /_[0-9a-z]+_[0-9]+(\.htm)?\.txt$|_[0-9]+(\.htm)?\.txt$/
+const DOC_EXT = /(\.[a-z0-9]{2,5})+$/i
+const DOC_ID_TAIL = /_[0-9a-z]{6,}_[0-9]+$|_[0-9]{4,}$/i
 function displayDocName(name) {
   if (!name) return '未知文档'
-  return DOC_ID_TAIL.test(name) ? name.replace(DOC_ID_TAIL, '') : name
+  const noExt = name.replace(DOC_EXT, '')
+  return DOC_ID_TAIL.test(noExt) ? noExt.replace(DOC_ID_TAIL, '') : noExt
+}
+
+/** 抽屉里有没有「页码 / 引用序 / 检索分数」可展示；全是空就不画那条分隔线 */
+function hasSourceFacts(source) {
+  if (!source) return false
+  return Boolean(
+    source.pageNum ||
+      source.citeOrder ||
+      source.chunkId ||
+      source.similarity != null ||
+      source.keywordScore != null ||
+      source.rerankScore != null
+  )
 }
 
 function openSource(source, index) {
@@ -785,11 +823,43 @@ function orderedSources(list, streaming) {
     .sort((a, b) => a.order - b.order || a.ref - b.ref)
 }
 
+/** 一条答案先展示几条依据，其余折起来 */
+const CITE_LIMIT = 6
+/** 展开状态按消息记：历史消息用 id，流式/临时消息退回下标 */
+const openCites = ref(new Set())
+
+function citeKey(msg, i) {
+  return msg.id != null ? `id:${msg.id}` : `i:${i}`
+}
+
+function isCitesOpen(msg, i) {
+  return openCites.value.has(citeKey(msg, i))
+}
+
+function toggleCites(msg, i) {
+  const key = citeKey(msg, i)
+  const next = new Set(openCites.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  openCites.value = next
+}
+
+function visibleCites(msg, i) {
+  const list = orderedSources(msg.sources, msg.streaming)
+  return isCitesOpen(msg, i) ? list : list.slice(0, CITE_LIMIT)
+}
+
 function citeHint(entry, msg) {
-  if (entry.source.content) {
-    return entry.cited ? '回答引用了这段资料，点击查看原文' : '检索到但回答未引用，点击查看原文'
-  }
-  return msg.streaming ? '正在生成，引用情况以最终答案为准' : '历史记录未保存原文'
+  // 标签上的文档名会被省略号截断，完整名字放进悬停提示
+  const name = displayDocName(entry.source.documentName)
+  const action = entry.source.content
+    ? entry.cited
+      ? '回答引用了这段资料，点击查看原文'
+      : '检索到但回答未引用，点击查看原文'
+    : msg.streaming
+      ? '正在生成，引用情况以最终答案为准'
+      : '历史记录未保存原文'
+  return `${name}\n${action}`
 }
 
 /** 新标签页打开官网原文。链接缺失时静默忽略——按钮根本不该出现在那种来源上 */
@@ -1391,11 +1461,26 @@ watch(inputText, () => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #a29b8c;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.cite-more {
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  font-family: inherit;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.cite-more:hover {
+  color: var(--brand);
+  border-color: var(--brand);
 }
 
 .cite {
@@ -1403,6 +1488,7 @@ watch(inputText, () => {
   align-items: center;
   gap: 4px;
   height: 22px;
+  max-width: 260px;
   padding: 0 8px;
   border-radius: 6px;
   background: var(--paper-2);
@@ -1412,6 +1498,13 @@ watch(inputText, () => {
   color: var(--ink-2);
   cursor: pointer;
   transition: border-color 0.16s ease, color 0.16s ease, background 0.16s ease;
+}
+
+/* 文档名过长时省略，不把一行撑满 */
+.cite-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cite:hover {
@@ -1988,11 +2081,9 @@ watch(inputText, () => {
 }
 
 .src-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: #a29b8c;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
 }
 
 .src-title {
@@ -2004,15 +2095,59 @@ watch(inputText, () => {
   color: var(--ink);
 }
 
-.src-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 10px 0 18px;
+.src-facts {
+  margin: 12px 0 18px;
   padding-bottom: 14px;
   border-bottom: 1px dashed var(--line);
-  font-size: 11.5px;
+}
+
+.src-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12.5px;
   color: var(--ink-3);
+}
+
+.src-scores {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.src-scores summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--ink-3);
+  list-style: none;
+}
+
+.src-scores summary::-webkit-details-marker {
+  display: none;
+}
+
+.src-scores summary::before {
+  content: '＋';
+  margin-right: 4px;
+  font-size: 11px;
+}
+
+.src-scores[open] summary::before {
+  content: '－';
+}
+
+.src-scores summary:hover {
+  color: var(--ink-2);
+}
+
+.src-scores-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 8px 0 0 2px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--paper-2);
 }
 
 .src-text {
@@ -2024,6 +2159,12 @@ watch(inputText, () => {
   border: 1px solid var(--line);
   border-radius: 12px;
   padding: 16px 18px;
+}
+
+.src-empty {
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--ink-3);
 }
 
 /* 整篇原文里命中的切片：暖黄底色 + 左侧描边，与纸面底色区分明显 */

@@ -157,10 +157,14 @@ ok = await step('办事导航（左目录 + 右详情）', async () => {
   const nowTitle = (await page.locator('.sheet-title h3').innerText()).trim()
   if (nowTitle !== second) throw new Error(`切换后详情未更新：${second} vs ${nowTitle}`)
   await page.screenshot({ path: path.join(SHOT, '3b-navigation.png') })
-  // 「就这个流程提问」应带着事项名跳到问答页
+  // 「就这个流程提问」应带着事项名跳到问答页（地址栏的 q 参数可能被前端消费后清掉，
+  // 所以断言"到了 /chat 且输入框已预填"，不盯 query 字符串）
   await page.getByRole('button', { name: '就这个流程提问' }).click()
-  await page.waitForURL('**/chat?q=*', { timeout: 10000 })
-  return `${rows} 项，默认「${first}」，切换生效，提问跳转正常`
+  await page.waitForURL('**/chat**', { timeout: 10000 })
+  await page.waitForTimeout(600)
+  const draft = await page.locator('textarea').first().inputValue()
+  if (!draft.includes(second)) throw new Error(`问答页没有预填事项名：${draft.slice(0, 40)}`)
+  return `${rows} 项，默认「${first}」，切换生效，提问跳转并预填`
 }) && ok
 
 ok = await step('权限设置页（tabs + checkbox）', async () => {

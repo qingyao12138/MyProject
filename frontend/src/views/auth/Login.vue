@@ -45,13 +45,11 @@
 
     <div class="demo">
       <span class="demo-label">演示账号</span>
-      <button type="button" class="demo-btn" @click="fillDemo('admin')">
-        管理员 · admin
-      </button>
       <button type="button" class="demo-btn" @click="fillDemo('zhangsan')">
         学生 · zhangsan
       </button>
-      <span class="demo-pwd mono">密码 123456</span>
+      <span class="demo-pwd">密码 123456</span>
+      <span class="demo-hint">管理员密码由部署时生成，不在此展示</span>
     </div>
   </AuthShell>
 </template>
@@ -165,12 +163,15 @@ async function handleLogin() {
 
 .demo-label {
   width: 100%;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
   color: var(--ink-3);
   margin-bottom: 2px;
+}
+
+.demo-hint {
+  width: 100%;
+  font-size: 11.5px;
+  color: var(--ink-3);
 }
 
 .demo-btn {
@@ -198,6 +199,7 @@ async function handleLogin() {
 }
 
 .demo-pwd {
+  font-size: 12px;
   color: var(--ink-3);
 }
 </style>
