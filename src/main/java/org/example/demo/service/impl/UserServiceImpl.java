@@ -219,6 +219,9 @@ public class UserServiceImpl implements UserService {
         List<String> roles = userMapper.selectRoleNamesByUserId(userId);
         String role = roles.isEmpty() ? "STUDENT" : roles.get(0);
         vo.setRoleName(role);
+        // 中文名以 roles.label 为准（自定义角色也能显示），查不到退回角色名
+        String roleLabel = roleMapper.selectLabelByName(role);
+        vo.setRoleLabel(roleLabel == null || roleLabel.isBlank() ? role : roleLabel);
         vo.setPermissions(permissionService.effectivePermissions(userId, role)
                 .stream().toList());
         return vo;

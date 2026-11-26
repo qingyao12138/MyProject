@@ -234,7 +234,8 @@ const userMeta = computed(() => {
     ADMIN: '管理员', DEPT_ADMIN: '部门管理员', REVIEWER: '审核员',
     TEACHER: '教师', AUDITOR: '观察员', STUDENT: '学生'
   }
-  const role = ROLE_TEXT[userStore.role] || '学生'
+  // 优先用后端带出的中文名：自定义角色不在下面这张表里，硬映射会把它显示成"学生"
+  const role = info?.roleLabel || ROLE_TEXT[userStore.role] || userStore.role || '学生'
   return info?.studentNumber ? `${role} · ${info.studentNumber}` : role
 })
 
