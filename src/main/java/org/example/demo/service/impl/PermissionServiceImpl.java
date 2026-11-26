@@ -73,7 +73,8 @@ public class PermissionServiceImpl implements PermissionService {
         PRESET.put("TEACHER", union(base, "knowledge:view", "knowledge:upload"));
         PRESET.put("REVIEWER", union(base, "knowledge:view", "knowledge:upload", "knowledge:review"));
         PRESET.put("DEPT_ADMIN", union(base,
-                "knowledge:view", "knowledge:upload", "knowledge:review", "pending:answer"));
+                "knowledge:view", "knowledge:upload", "knowledge:review", "knowledge:delete",
+                "pending:answer"));
         PRESET.put("AUDITOR", union(base,
                 "stats:view", "feedback:view", "log:view", "system:view"));
         // ADMIN 由 allCodes() 动态给出全量，不走这个集合

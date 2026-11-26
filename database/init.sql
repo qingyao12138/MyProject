@@ -369,7 +369,7 @@ SELECT r.id, p.id
 FROM roles r
 JOIN permissions p ON p.code IN (
     'chat:ask', 'chat:history', 'memory:view', 'feedback:submit', 'nav:view', 'pending:submit',
-    'knowledge:view', 'knowledge:upload', 'knowledge:review', 'pending:answer')
+    'knowledge:view', 'knowledge:upload', 'knowledge:review', 'knowledge:delete', 'pending:answer')
 WHERE r.name = 'DEPT_ADMIN'
 ON CONFLICT ON CONSTRAINT uk_role_permission DO NOTHING;
 

@@ -22,6 +22,22 @@ public class DocumentVO {
 
     private String statusText;
 
+    /**
+     * 文档归属部门。null 表示历史爬取语料或超管上传的全局资料。
+     * 前端据此显示「归属」标签，部门管理员一眼能看出哪些是自己的。
+     */
+    private Long departmentId;
+
+    private String departmentName;
+
+    /**
+     * 数据范围是否允许当前账号操作这篇文档（审核/删除）。
+     * 由后端按与 requireDocumentPermission 完全相同的部门规则算好；
+     * 不含权限点判断——前端还要叠加 knowledge:review / knowledge:delete。
+     * 两者都满足才显示按钮，避免"点了才被 400 拒绝"。
+     */
+    private Boolean editable;
+
     public void setStatus(Integer status) {
         this.status = status;
         switch (status) {

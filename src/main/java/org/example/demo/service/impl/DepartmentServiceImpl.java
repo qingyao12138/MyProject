@@ -125,6 +125,60 @@ public class DepartmentServiceImpl implements DepartmentService {
         return user == null ? null : user.getDepartmentId();
     }
 
+    @Override
+    public List<org.example.demo.vo.DepartmentAccountVO> listAccounts(Long departmentId) {
+        requireDepartment(departmentId);
+        return userMapper.selectDepartmentAccounts(departmentId);
+    }
+
+    @Override
+    public List<org.example.demo.vo.DepartmentAccountVO> listCandidates(Long departmentId, String keyword) {
+        requireDepartment(departmentId);
+        String kw = keyword == null ? null : keyword.trim();
+        return userMapper.selectDepartmentCandidates(
+                departmentId, kw == null || kw.isEmpty() ? null : kw);
+    }
+
+    @Override
+    @Transactional
+    public void bindAccount(Long departmentId, Long userId) {
+        Department department = requireDepartment(departmentId);
+        User user = requireActiveUser(userId);
+        if (departmentId.equals(user.getDepartmentId())) {
+            throw new IllegalArgumentException("该账号已在本部门");
+        }
+        if (userMapper.selectRoleNamesByUserId(userId).contains("ADMIN")) {
+            throw new IllegalArgumentException("超级管理员是全局视角，不归属任何部门");
+        }
+        // updateById 默认忽略 null 字段，解绑时写不进去；用专用 UPDATE 显式置值
+        userMapper.updateDepartment(userId, departmentId);
+        log.info("账号绑定部门：{} -> {}（部门 {}）", user.getUsername(), department.getName(), departmentId);
+    }
+
+    @Override
+    @Transactional
+    public void unbindAccount(Long departmentId, Long userId) {
+        requireDepartment(departmentId);
+        User user = requireActiveUser(userId);
+        if (!departmentId.equals(user.getDepartmentId())) {
+            throw new IllegalArgumentException("该账号不属于本部门");
+        }
+        if (userMapper.selectRoleNamesByUserId(userId).contains("DEPT_ADMIN")) {
+            throw new IllegalArgumentException(
+                    "部门管理员不能直接移出部门：先在「用户管理」改成其他角色，否则他会失去本部门全部文档与答疑权限");
+        }
+        userMapper.updateDepartment(userId, null);
+        log.info("账号移出部门：{}（原部门 {}）", user.getUsername(), departmentId);
+    }
+
+    private User requireActiveUser(Long userId) {
+        User user = userId == null ? null : userMapper.selectById(userId);
+        if (user == null || Integer.valueOf(1).equals(user.getDeleted())) {
+            throw new IllegalArgumentException("账号不存在");
+        }
+        return user;
+    }
+
     private Department requireDepartment(Long id) {
         Department department = id == null ? null : departmentMapper.selectById(id);
         if (department == null) {

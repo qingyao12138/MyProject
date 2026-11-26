@@ -41,8 +41,12 @@ public class KnowledgeController {
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "20") Integer size,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) Integer status) {
-        return Result.success(knowledgeService.getDocumentList(page, size, keyword, status));
+            @RequestParam(required = false) Integer status,
+            @RequestParam(required = false) String scope,
+            Authentication authentication) {
+        return Result.success(knowledgeService.getDocumentList(
+                page, size, keyword, status, scope,
+                AuthUtils.userId(authentication), AuthUtils.roleOf(authentication)));
     }
 
     @AuditLog(module = "KNOWLEDGE", action = "审核文档")

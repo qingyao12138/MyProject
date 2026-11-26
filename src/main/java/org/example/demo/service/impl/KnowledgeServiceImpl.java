@@ -5,11 +5,13 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.example.demo.entity.Department;
 import org.example.demo.entity.Document;
 import org.example.demo.entity.DocumentChunk;
 import org.example.demo.entity.DocumentParent;
 import org.example.demo.entity.User;
 import org.example.demo.mapper.ChunkSearchMapper;
+import org.example.demo.mapper.DepartmentMapper;
 import org.example.demo.mapper.DocumentChunkMapper;
 import org.example.demo.mapper.DocumentMapper;
 import org.example.demo.mapper.DocumentParentMapper;
@@ -51,6 +53,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     private final DocumentMapper documentMapper;
     private final DocumentChunkMapper documentChunkMapper;
     private final UserMapper userMapper;
+    private final DepartmentMapper departmentMapper;
     private final DocumentParseService documentParseService;
     private final EmbeddingModel embeddingModel;
     private final JdbcTemplate jdbcTemplate;
@@ -417,13 +420,26 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     }
 
     @Override
-    public Page<DocumentVO> getDocumentList(int page, int size, String keyword, Integer status) {
+    public Page<DocumentVO> getDocumentList(int page, int size, String keyword, Integer status,
+                                            String scope, Long operatorId, String role) {
         int pageNo = Math.max(1, page);
         int pageSize = Math.min(100, Math.max(1, size));
+
+        User operator = operatorId == null ? null : userMapper.selectById(operatorId);
+        Long myDept = operator == null ? null : operator.getDepartmentId();
+        // 与 requireDocumentPermission 同一套判定：超管全库；有部门归属的只看本部门；
+        // 无部门的非 DEPT_ADMIN（审核员/教师/被授权的账号）是全局视角；
+        // DEPT_ADMIN 却没部门 → 一篇都动不了。
+        boolean globalEditable = "ADMIN".equals(role)
+                || (myDept == null && !"DEPT_ADMIN".equals(role));
 
         LambdaQueryWrapper<Document> wrapper = new LambdaQueryWrapper<Document>()
                 .eq(status != null, Document::getStatus, status)
                 .like(org.springframework.util.StringUtils.hasText(keyword), Document::getFilename, keyword)
+                // scope=mine 且账号没有部门时，eq(..., null) 生成 department_id = null，
+                // 恒不成立 → 返回空列表，这正是「本部门」对无部门账号的正确含义
+                .eq("mine".equals(scope), Document::getDepartmentId, myDept)
+                .isNull("global".equals(scope), Document::getDepartmentId)
                 .orderByDesc(Document::getCreateTime);
         Page<Document> result = documentMapper.selectPage(new Page<>(pageNo, pageSize), wrapper);
         List<Document> documents = result.getRecords();
@@ -442,7 +458,21 @@ public class KnowledgeServiceImpl implements KnowledgeService {
                     .collect(Collectors.toMap(User::getId, User::getUsername));
         }
 
+        // 部门名同理，只查当前页出现的部门
+        List<Long> deptIds = documents.stream()
+                .map(Document::getDepartmentId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        Map<Long, String> deptNameMap = new HashMap<>();
+        if (!deptIds.isEmpty()) {
+            List<Department> departments = departmentMapper.selectBatchIds(deptIds);
+            deptNameMap = departments.stream()
+                    .collect(Collectors.toMap(Department::getId, Department::getName));
+        }
+
         Map<Long, String> finalUploaderNameMap = uploaderNameMap;
+        Map<Long, String> finalDeptNameMap = deptNameMap;
         List<DocumentVO> records = documents.stream().map(doc -> {
             DocumentVO vo = new DocumentVO();
             vo.setId(doc.getId());
@@ -452,6 +482,11 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             vo.setUploaderName(finalUploaderNameMap.getOrDefault(doc.getUploaderId(), "未知"));
             vo.setCreateTime(doc.getCreateTime());
             vo.setPublishedAt(doc.getPublishedAt());
+            vo.setDepartmentId(doc.getDepartmentId());
+            vo.setDepartmentName(finalDeptNameMap.get(doc.getDepartmentId()));
+            // 前端据此禁用按钮：不能操作的文档不再显示"删除"然后点完才被拒
+            vo.setEditable(globalEditable
+                    || (myDept != null && myDept.equals(doc.getDepartmentId())));
             return vo;
         }).collect(Collectors.toList());
 

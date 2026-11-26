@@ -31,4 +31,23 @@ public interface DepartmentService {
 
     /** 当前用户的部门 id（DEPT_ADMIN 专用；其他角色返回 null） */
     Long departmentOf(Long userId);
+
+    /** 本部门已绑定的账号（不限角色，含禁用账号） */
+    List<org.example.demo.vo.DepartmentAccountVO> listAccounts(Long departmentId);
+
+    /**
+     * 可加入本部门的候选账号：未绑定部门、或当前属于其他部门（绑定即转移）。
+     * 超级管理员不出现在候选里——超管是全局视角，不归属任何部门。
+     */
+    List<org.example.demo.vo.DepartmentAccountVO> listCandidates(Long departmentId, String keyword);
+
+    /** 把已有账号绑定到本部门（若原属其他部门则为转移） */
+    void bindAccount(Long departmentId, Long userId);
+
+    /**
+     * 把账号移出本部门（department_id 置空）。
+     * 部门管理员不能直接移出：没有部门归属的 DEPT_ADMIN 会被文档权限判定拒绝，
+     * 等于把人锁死。必须先在用户管理里改成其他角色。
+     */
+    void unbindAccount(Long departmentId, Long userId);
 }

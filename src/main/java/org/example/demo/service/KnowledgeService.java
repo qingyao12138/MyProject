@@ -41,7 +41,15 @@ public interface KnowledgeService {
      * @param status  按审核状态过滤，null 表示全部
      * @param keyword 按文件名模糊搜索，空表示不过滤
      */
-    Page<DocumentVO> getDocumentList(int page, int size, String keyword, Integer status);
+    /**
+     * 文档分页。
+     *
+     * @param scope all=全部 / mine=本部门 / global=全校共享（未归属部门）
+     * @param operatorId 当前账号 id，用于计算每行的 editable
+     * @param role 当前账号角色
+     */
+    Page<DocumentVO> getDocumentList(int page, int size, String keyword, Integer status,
+                                     String scope, Long operatorId, String role);
 
     /**
      * 审核文档

@@ -84,7 +84,12 @@ public final class ApiSecurityRules {
             Rule.of(HttpMethod.GET, "PERM:nav:view", "/api/navigation/**"),
             Rule.of(HttpMethod.POST, "PERM:feedback:submit", "/api/feedback/**"),
 
-            // 部门清单：读对所有登录用户开放（学生提交待解答时要选部门），写要 dept:manage
+            // 部门清单：读对所有登录用户开放（学生提交待解答时要选部门），写要 dept:manage。
+            // 例外：部门下的账号名单与候选账号属于人事信息，只有部门管理权能看，
+            // 必须排在上面那条通配 GET 之前，否则学生也能拉到全校账号名。
+            Rule.of(HttpMethod.GET, "PERM:dept:manage",
+                    "/api/departments/*/accounts",
+                    "/api/departments/*/accounts/candidates"),
             Rule.loginOnly(HttpMethod.GET, "/api/departments/**"),
             Rule.of("PERM:dept:manage", "/api/departments/**"),
 

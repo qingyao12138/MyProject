@@ -60,4 +60,34 @@ public class DepartmentController {
                                       @RequestBody CreateDepartmentAdminRequest request) {
         return Result.success(departmentService.createAdmin(id, request));
     }
+
+    /** 本部门已绑定的账号（部门页「账号」弹窗） */
+    @GetMapping("/{id}/accounts")
+    public Result<List<org.example.demo.vo.DepartmentAccountVO>> accounts(@PathVariable Long id) {
+        return Result.success(departmentService.listAccounts(id));
+    }
+
+    /** 可绑定到本部门的候选账号，keyword 按账号名模糊搜 */
+    @GetMapping("/{id}/accounts/candidates")
+    public Result<List<org.example.demo.vo.DepartmentAccountVO>> candidates(
+            @PathVariable Long id,
+            @RequestParam(required = false) String keyword) {
+        return Result.success(departmentService.listCandidates(id, keyword));
+    }
+
+    /** 把已有账号加入本部门（原属其他部门时为转移） */
+    @PutMapping("/{id}/accounts/{userId}")
+    @AuditLog(module = "部门管理", action = "绑定部门账号")
+    public Result<Void> bindAccount(@PathVariable Long id, @PathVariable Long userId) {
+        departmentService.bindAccount(id, userId);
+        return Result.success();
+    }
+
+    /** 把账号移出本部门（部门管理员需先改角色） */
+    @DeleteMapping("/{id}/accounts/{userId}")
+    @AuditLog(module = "部门管理", action = "移出部门账号")
+    public Result<Void> unbindAccount(@PathVariable Long id, @PathVariable Long userId) {
+        departmentService.unbindAccount(id, userId);
+        return Result.success();
+    }
 }

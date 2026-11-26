@@ -138,8 +138,25 @@ ok = await step('知识库页（上传 + 分页 + 表格）', async () => {
   await page.waitForSelector('.el-table__row', { timeout: 15000 })
   const rows = await page.locator('.el-table__row').count()
   const pager = await page.locator('.el-pagination').count()
+  const header = await page.locator('.el-table__header').first().innerText()
+  if (!header.includes('归属')) throw new Error('文档表缺少「归属」列')
   await page.screenshot({ path: path.join(SHOT, '3-knowledge.png') })
-  return `${rows} 行，分页器 ${pager} 个`
+  return `${rows} 行，分页器 ${pager} 个，含归属列`
+}) && ok
+
+ok = await step('部门账号弹窗（绑定 / 移出）', async () => {
+  await page.goto(`${BASE}/departments`, { waitUntil: 'networkidle' })
+  await page.waitForSelector('.el-table__row', { timeout: 15000 })
+  const rows = await page.locator('.el-table__row').count()
+  await page.locator('.el-table__row').first()
+    .getByRole('button', { name: '账号', exact: true }).click()
+  await page.waitForSelector('.el-dialog:visible', { timeout: 8000 })
+  await page.waitForTimeout(800)
+  const text = await page.locator('.el-dialog:visible').innerText()
+  if (!text.includes('加入本部门')) throw new Error('账号弹窗里没有绑定控件')
+  await page.screenshot({ path: path.join(SHOT, '3c-dept-accounts.png') })
+  await page.locator('.el-dialog:visible .el-dialog__footer').getByRole('button', { name: '关闭' }).click()
+  return `${rows} 个部门，账号弹窗可打开`
 }) && ok
 
 ok = await step('办事导航（左目录 + 右详情）', async () => {

@@ -222,6 +222,14 @@ public class UserServiceImpl implements UserService {
         // 中文名以 roles.label 为准（自定义角色也能显示），查不到退回角色名
         String roleLabel = roleMapper.selectLabelByName(role);
         vo.setRoleLabel(roleLabel == null || roleLabel.isBlank() ? role : roleLabel);
+        // 部门信息：知识库页据此显示「本部门 / 全校共享」筛选，
+        // 侧栏与个人资料也要显示所属部门
+        if (user.getDepartmentId() != null) {
+            vo.setDepartmentId(user.getDepartmentId());
+            org.example.demo.entity.Department department =
+                    departmentMapper.selectById(user.getDepartmentId());
+            vo.setDepartmentName(department == null ? null : department.getName());
+        }
         vo.setPermissions(permissionService.effectivePermissions(userId, role)
                 .stream().toList());
         return vo;

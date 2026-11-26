@@ -74,6 +74,19 @@
         <el-button text class="refresh" @click="fetchDocuments">刷新</el-button>
       </div>
 
+      <!-- 数据范围：部门管理员只对本部门文档有操作权，
+           列表默认全库可见，但必须让人一眼分清"哪些能管、哪些只能看" -->
+      <div v-if="myDeptId" class="doc-toolbar">
+        <el-radio-group v-model="scope" size="small" @change="handleScopeChange">
+          <el-radio-button value="">全部</el-radio-button>
+          <el-radio-button value="mine">本部门</el-radio-button>
+          <el-radio-button value="global">全校共享</el-radio-button>
+        </el-radio-group>
+        <span class="scope-note">
+          你属于「{{ myDeptName }}」：只能审核与删除本部门上传的文档，其余为只读。
+        </span>
+      </div>
+
       <el-table v-if="documentList.length" :data="documentList" v-loading="loading">
         <el-table-column label="文档" min-width="280">
           <template #default="{ row }">
@@ -95,6 +108,15 @@
           </template>
         </el-table-column>
 
+        <el-table-column label="归属" width="140">
+          <template #default="{ row }">
+            <el-tag v-if="row.departmentName" size="small" effect="plain">
+              {{ row.departmentName }}
+            </el-tag>
+            <el-tag v-else size="small" type="info" effect="plain">全校共享</el-tag>
+          </template>
+        </el-table-column>
+
         <el-table-column label="状态" width="130">
           <template #default="{ row }">
             <span class="status">
@@ -113,7 +135,7 @@
         <el-table-column label="操作" width="190" align="right">
           <template #default="{ row }">
             <div class="row-actions">
-              <template v-if="canReview || canDelete">
+              <template v-if="(canReview || canDelete) && row.editable">
                 <el-button
                   v-if="canReview && row.status !== 1"
                   type="primary"
@@ -134,7 +156,7 @@
                   删除
                 </el-button>
               </template>
-              <span v-else class="readonly-tag">只读</span>
+              <span v-else class="readonly-tag">{{ row.editable ? '只读' : '无权限' }}</span>
             </div>
           </template>
         </el-table-column>
@@ -150,8 +172,12 @@
         />
       </div>
 
-      <div v-else-if="!loading" class="blank">
-        知识库还是空的。上传一份 PDF 或 Word，审核通过后就能被提问检索到。
+      <!-- 只有真的一条都没有时才提示。原来的条件挂在分页器的 v-else 上，
+           total ≤ pageSize 时会在有数据的表格下面再显示一句"知识库还是空的" -->
+      <div v-else-if="!loading && !documentList.length" class="blank">
+        <template v-if="scope === 'mine'">本部门还没有上传过文档。</template>
+        <template v-else-if="scope === 'global'">没有未归属部门的文档。</template>
+        <template v-else>知识库还是空的。上传一份 PDF 或 Word，审核通过后就能被提问检索到。</template>
       </div>
     </section>
   </div>
@@ -171,6 +197,9 @@ const userStore = useUserStore()
 const canReview = computed(() => userStore.has('knowledge:review'))
 const canDelete = computed(() => userStore.has('knowledge:delete'))
 const canUpload = computed(() => userStore.has('knowledge:upload'))
+// 待补资料来自评价看板接口，需要 feedback:view；部门管理员没有这个权限，
+// 不判断就会在页面顶部弹一条「没有权限」的红字提示
+const canViewFeedback = computed(() => userStore.has('feedback:view'))
 
 const loading = ref(false)
 const uploading = ref(false)
@@ -181,9 +210,17 @@ const total = ref(0)
 const currentPage = ref(1)
 const pageSize = ref(20)
 
+// 数据范围筛选：'' 全部 / mine 本部门 / global 全校共享。
+// 学生看不到这个筛选条（没有部门），部门管理员与超管按需使用。
+const scope = ref('')
+const myDeptId = computed(() => userStore.userInfo?.departmentId || null)
+const myDeptName = computed(() => userStore.userInfo?.departmentName || '本部门')
+
 onMounted(() => {
   fetchDocuments()
-  fetchGaps()
+  if (canViewFeedback.value) {
+    fetchGaps()
+  }
 })
 
 /**
@@ -214,7 +251,11 @@ async function copyGapList() {
 async function fetchDocuments() {
   loading.value = true
   try {
-    const res = await getDocumentList({ page: currentPage.value, size: pageSize.value })
+    const res = await getDocumentList({
+      page: currentPage.value,
+      size: pageSize.value,
+      scope: scope.value || undefined
+    })
     documentList.value = res.data?.records || []
     total.value = res.data?.total || 0
     // 删掉当前页最后一条后，回退一页，避免停在空白页
@@ -227,6 +268,11 @@ async function fetchDocuments() {
   } finally {
     loading.value = false
   }
+}
+
+function handleScopeChange() {
+  currentPage.value = 1
+  fetchDocuments()
 }
 
 function handlePageChange(page) {
@@ -375,6 +421,19 @@ function formatTime(time) {
 .refresh {
   color: var(--ink-3);
   font-size: 12.5px;
+}
+
+.doc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 0 12px;
+}
+
+.scope-note {
+  font-size: 12px;
+  color: var(--ink-3);
 }
 
 .doc {

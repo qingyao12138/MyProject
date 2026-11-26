@@ -63,6 +63,62 @@ public interface UserMapper extends BaseMapper<User> {
             """)
     long countUserPage(@Param("keyword") String keyword, @Param("role") String role);
 
+    /**
+     * 某部门下的全部账号（不限角色：部门里可能有多个管理员，也可能挂了教师账号）。
+     * 禁用账号一并返回——它们仍占着部门归属，管理员需要看到才能决定是否移出。
+     */
+    @Select("""
+            SELECT u.id, u.username, u.status, u.create_time AS createTime,
+                   u.department_id AS departmentId, d.name AS departmentName,
+                   r.name AS roleName, COALESCE(r.label, r.name) AS roleLabel
+            FROM users u
+            LEFT JOIN user_roles ur ON ur.user_id = u.id
+            LEFT JOIN roles r ON r.id = ur.role_id
+            LEFT JOIN departments d ON d.id = u.department_id
+            WHERE u.department_id = #{departmentId} AND u.deleted = 0
+            ORDER BY r.name, u.id
+            """)
+    List<org.example.demo.vo.DepartmentAccountVO> selectDepartmentAccounts(
+            @Param("departmentId") Long departmentId);
+
+    /**
+     * 可绑定到本部门的候选账号：当前不在此部门、且不是超级管理员的账号。
+     * 已经属于别的部门的也会列出来（绑定 = 转移），界面上会标出原部门。
+     */
+    @Select("""
+            <script>
+            SELECT u.id, u.username, u.status, u.create_time AS createTime,
+                   u.department_id AS departmentId, d.name AS departmentName,
+                   r.name AS roleName, COALESCE(r.label, r.name) AS roleLabel
+            FROM users u
+            LEFT JOIN user_roles ur ON ur.user_id = u.id
+            LEFT JOIN roles r ON r.id = ur.role_id
+            LEFT JOIN departments d ON d.id = u.department_id
+            WHERE u.deleted = 0
+              AND (u.department_id IS NULL OR u.department_id != #{departmentId})
+              AND r.name != 'ADMIN'
+            <if test="keyword != null and keyword != ''">
+              AND u.username LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            ORDER BY u.department_id NULLS FIRST, u.id DESC
+            LIMIT 50
+            </script>
+            """)
+    List<org.example.demo.vo.DepartmentAccountVO> selectDepartmentCandidates(
+            @Param("departmentId") Long departmentId,
+            @Param("keyword") String keyword);
+
+    /**
+     * 设置账号的部门归属。解绑时 departmentId 传 null——MyBatis-Plus 的
+     * updateById 默认忽略 null 字段，写不进去，所以单独写一条 UPDATE。
+     */
+    @org.apache.ibatis.annotations.Update("""
+            UPDATE users SET department_id = #{departmentId}
+            WHERE id = #{userId} AND deleted = 0
+            """)
+    int updateDepartment(@Param("userId") Long userId,
+                         @Param("departmentId") Long departmentId);
+
     /** 某角色的启用账号数（保护最后一个超级管理员不被禁用） */
     @Select("""
             SELECT count(*) FROM users u
