@@ -408,3 +408,25 @@ SET status = 2,
 WHERE d.status = 1
   AND d.deleted = 0
   AND NOT EXISTS (SELECT 1 FROM document_chunks c WHERE c.document_id = d.id);
+
+-- =============================================================
+-- v20：数据库接入（与 migrate-v20-db-integration.sql 同步）
+-- 单行开关 + 权限点 integration:manage
+-- =============================================================
+
+CREATE TABLE IF NOT EXISTS db_integration_settings (
+    id INT PRIMARY KEY,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_by BIGINT REFERENCES users(id),
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT db_integration_single_row CHECK (id = 1)
+);
+
+INSERT INTO db_integration_settings (id, enabled)
+VALUES (1, FALSE)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO permissions (code, name, module, description, sort) VALUES
+    ('integration:manage', '数据库接入', 'admin',
+     '启用数据库接入，并把业务库数据导入知识库（仅管理员）', 95)
+ON CONFLICT (code) DO NOTHING;

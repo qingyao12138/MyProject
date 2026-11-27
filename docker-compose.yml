@@ -150,6 +150,10 @@ services:
       JWT_SECRET: ${JWT_SECRET:?请在 .env 设置 JWT_SECRET}
       # 令牌有效期（毫秒）。不设时走 yml 默认 8 小时；上限由 JwtUtil 强制 24h
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-28800000}
+      # 数据库接入：JSON 导出器（数据库接入服务）跑在宿主机，容器经 host.docker.internal 访问
+      EXPORTER_BASE_URL: ${EXPORTER_BASE_URL:-http://host.docker.internal:8099}
+      # 与导出器共享的接口令牌（导出器侧 EXPORTER_API_TOKEN 要一致）
+      EXPORTER_API_TOKEN: ${EXPORTER_API_TOKEN:-}
       # 容器内全部走服务名/宿主别名，覆盖 application.yml 里的 localhost。
       # 用 SPRING_APPLICATION_JSON 而不是一串 RAG_XXX 环境变量：
       # 嵌套键（rag.hybrid.rerank.model-url）转环境变量名的规则容易写错，JSON 一目了然。

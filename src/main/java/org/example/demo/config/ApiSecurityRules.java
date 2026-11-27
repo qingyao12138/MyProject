@@ -67,6 +67,8 @@ public final class ApiSecurityRules {
                     new String[]{"PERM:user:manage", "PERM:permission:manage"},
                     "/api/admin/roles", "/api/admin/roles/**"),
             Rule.of("PERM:permission:manage", "/api/admin/roles/**"),
+            // 数据库接入：独立权限点，默认只授给 ADMIN；必须排在下一条 /api/admin/** 之前
+            Rule.of("PERM:integration:manage", "/api/admin/integration/**"),
             Rule.of("PERM:user:manage", "/api/admin/**"),
 
             // 知识库按动作分权：删除 / 上传 / 审核 / 重建索引（破坏力接近删除）/ 查看

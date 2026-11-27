@@ -149,7 +149,7 @@ import { ElMessage, ElNotification } from 'element-plus'
 
 /** 页面标题：只有问答页会被后台完成提醒改写，其余页面保持默认 */
 const BASE_TITLE = '校园知问 · 咸阳师范学院智能问答'
-import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding, User, Key } from '@element-plus/icons-vue'
+import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding, User, Key, Connection } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -213,6 +213,9 @@ const toolNav = computed(() => {
   }
   if (userStore.has('system:view')) {
     base.push({ path: '/system', label: '系统状态', icon: Monitor })
+  }
+  if (userStore.has('integration:manage')) {
+    base.push({ path: '/integration', label: '数据库接入', icon: Connection })
   }
   if (userStore.has('dept:manage')) {
     base.push({ path: '/departments', label: '部门管理', icon: OfficeBuilding })

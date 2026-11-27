@@ -106,6 +106,12 @@ const routes = [
         name: 'SystemStatus',
         component: () => import('../views/system/SystemStatusView.vue'),
         meta: { title: '系统状态', requiresPerm: 'system:view' }
+      },
+      {
+        path: 'integration',
+        name: 'DbIntegration',
+        component: () => import('../views/system/IntegrationView.vue'),
+        meta: { title: '数据库接入', requiresPerm: 'integration:manage' }
       }
     ]
   }

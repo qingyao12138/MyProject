@@ -120,6 +120,16 @@ rag:
   # 真正区分「有没有答案」的是重排分（rag.rewrite.min-rerank = 0.25）。
   # 短期多轮：同一会话取最近几轮问答作为上下文
   history-turns: 8
+  # 数据库接入：把业务库的数据搬进知识库（管理员在「数据库接入」页启用后才执行）
+  integration:
+    # JSON 导出器（数据库接入服务）的地址。后端跑在容器里、导出器跑在宿主机时用 host.docker.internal
+    exporter-base-url: ${EXPORTER_BASE_URL:http://host.docker.internal:8099}
+    # 与导出器约定的共享令牌（导出器的 exporter.api-token），留空表示导出器未开鉴权
+    api-token: ${EXPORTER_API_TOKEN:}
+    # 导出任务最长等待（秒）
+    export-timeout-seconds: ${EXPORT_TIMEOUT_SECONDS:900}
+    # 单个分块的目标字数
+    chunk-chars: 600
   # 用户长期记忆（跨会话）
   memory:
     # 关闭后既不注入也不抽取，链路退化为此前只有会话内记忆的状态
