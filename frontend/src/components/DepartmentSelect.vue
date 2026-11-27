@@ -1,13 +1,15 @@
 <script setup>
 /**
- * 部门下拉（按机构分类分组）。
+ * 部门级联选择：先选机构分类（党群/行政/教学/教辅/附属），再选该分类下的部门。
  *
- * 为什么抽成组件：部门选择出现在 4 个地方（问答页提交待解答、用户新建/改角色、
- * 部门管理弹窗），分组逻辑只在组件里写一次；哪个部门属于哪个分类由后端给出
- * （category / categoryLabel），这里不做硬编码映射。
+ * 为什么用级联而不是分组下拉：分组下拉一次性平铺 49 条（含 5 个组头），
+ * 仍然要滚很久；级联先展示 6 个分类，点开后才出现该分类下的几个部门——
+ * 选择路径与官网「机构设置」栏目一致。
  *
- * 数据由父组件负责加载（加载时机各页不同：有的打开弹窗才拉，有的展开下拉才拉），
- * 组件只按 category 分组展示；未分类的部门归进「其他」，保证任何数据都不丢。
+ * 对父组件的接口与普通下拉完全一致：
+ *   v-model 是部门 id（emitPath: false，只提交叶子值），
+ *   options / placeholder / clearable / filterable / size / width / suggestedId 同前。
+ * 三处使用方（问答页提交待解答、用户新建/改角色）因此不用改一行代码。
  */
 import { computed } from 'vue'
 
@@ -15,43 +17,50 @@ const props = defineProps({
   modelValue: { type: [Number, String], default: null },
   /** 部门数组：{ id, name, category, categoryLabel }，顺序即展示顺序 */
   options: { type: Array, default: () => [] },
-  placeholder: { type: String, default: '请选择部门' },
+  placeholder: { type: String, default: '先选分类，再选部门' },
   clearable: { type: Boolean, default: true },
   filterable: { type: Boolean, default: true },
   size: { type: String, default: 'default' },
   width: { type: String, default: '100%' },
-  /** 检索建议的部门 id，选项文字会加「（建议）」后缀（问答页拒答场景用） */
+  /** 检索建议的部门 id，其选项文字带「（建议）」后缀（问答页拒答场景用） */
   suggestedId: { type: [Number, String], default: null }
 })
 
 const emit = defineEmits(['update:modelValue', 'visible-change'])
 
-/** 分组顺序即后端排序（党群→行政→教学→教辅→附属），同名分类聚合为一条组标题 */
-const groups = computed(() => {
+/**
+ * emitPath: false —— v-model 只拿叶子值（部门 id），父组件逻辑不用变；
+ * expandTrigger: 'click' —— 点分类再出部门，比 hover 触发明确，
+ *   尤其触屏/触控板上 hover 误触会导致还没看清就切走了。
+ */
+const cascaderProps = { emitPath: false, expandTrigger: 'click' }
+
+/** 部门数组 → 级联树 [{ value: 分类码, label: 分类中文名, children: [部门] }] */
+const tree = computed(() => {
   const map = new Map()
   for (const d of props.options) {
     const code = d.category || 'OTHER'
     if (!map.has(code)) {
       map.set(code, {
-        code,
+        value: code,
         label: d.categoryLabel || (code === 'OTHER' ? '其他' : code),
-        items: []
+        children: []
       })
     }
-    map.get(code).items.push(d)
+    map.get(code).children.push({
+      value: d.id,
+      label: d.id === props.suggestedId ? `${d.name}（建议）` : d.name
+    })
   }
   return [...map.values()]
 })
-
-function optionLabel(dept) {
-  const base = dept.id === props.suggestedId ? `${dept.name}（建议）` : dept.name
-  return base
-}
 </script>
 
 <template>
-  <el-select
+  <el-cascader
     :model-value="modelValue"
+    :options="tree"
+    :props="cascaderProps"
     :placeholder="placeholder"
     :clearable="clearable"
     :filterable="filterable"
@@ -59,22 +68,9 @@ function optionLabel(dept) {
     :style="{ width }"
     @update:model-value="(v) => emit('update:modelValue', v)"
     @visible-change="(v) => emit('visible-change', v)"
-  >
-    <el-option-group v-for="group in groups" :key="group.code" :label="group.label">
-      <el-option
-        v-for="d in group.items"
-        :key="d.id"
-        :value="d.id"
-        :label="optionLabel(d)" />
-    </el-option-group>
-  </el-select>
+  />
 </template>
 
 <style scoped>
-/* 分组标题加粗浅色：让「教学机构」「行政机构」这类组头与选项拉开层级 */
-:deep(.el-select-group__title) {
-  font-weight: 600;
-  color: var(--el-text-color-secondary);
-  padding-left: 18px;
-}
+/* 级联面板里分类是父节点、部门是子节点，Element Plus 自带缩进与箭头，无需额外样式 */
 </style>

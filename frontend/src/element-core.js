@@ -25,6 +25,7 @@
  */
 import {
   ElButton,
+  ElCascader,
   ElDialog,
   ElDrawer,
   ElDropdown,
@@ -43,6 +44,7 @@ import {
 /** 组件名（PascalCase）→ 组件。Vue 会自动把模板里的 `<el-button>` 匹配到 `ElButton` */
 export default {
   ElButton,
+  ElCascader,
   ElDialog,
   ElDrawer,
   ElDropdown,
