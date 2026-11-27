@@ -35,6 +35,7 @@ import {
   ElIcon,
   ElInput,
   ElOption,
+  ElOptionGroup,
   ElPopover,
   ElSelect,
 } from 'element-plus'
@@ -52,6 +53,7 @@ export default {
   ElIcon,
   ElInput,
   ElOption,
+  ElOptionGroup,
   ElPopover,
   ElSelect,
 }

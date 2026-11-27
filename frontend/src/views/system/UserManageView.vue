@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listUsers, createUser, setUserStatus, resetUserPassword, updateUserRole } from '../../api/user'
 import { getDepartments } from '../../api/department'
+import DepartmentSelect from '../../components/DepartmentSelect.vue'
 import { listRoles } from '../../api/role'
 import { useUserStore } from '../../stores/user'
 
@@ -312,10 +313,11 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item v-if="needDepartment" label="所属部门" required>
-          <el-select v-model="form.departmentId" filterable style="width: 100%"
-                     placeholder="选择部门（部门管理员必须绑定）">
-            <el-option v-for="d in departments" :key="d.id" :value="d.id" :label="d.name" />
-          </el-select>
+          <DepartmentSelect
+            v-model="form.departmentId"
+            filterable
+            placeholder="选择部门（部门管理员必须绑定）"
+            :options="departments" />
         </el-form-item>
       </el-form>
       <p class="form-tip">
@@ -340,10 +342,12 @@ onMounted(() => {
           </el-select>
         </el-form-item>
         <el-form-item label="所属部门" :required="editNeedDepartment">
-          <el-select v-model="editForm.departmentId" filterable clearable style="width: 100%"
-                     :placeholder="editNeedDepartment ? '部门管理员必须绑定部门' : '可不填（仅用于归属统计）'">
-            <el-option v-for="d in departments" :key="d.id" :value="d.id" :label="d.name" />
-          </el-select>
+          <DepartmentSelect
+            v-model="editForm.departmentId"
+            filterable
+            clearable
+            :placeholder="editNeedDepartment ? '部门管理员必须绑定部门' : '可不填（仅用于归属统计）'"
+            :options="departments" />
         </el-form-item>
       </el-form>
       <p class="form-tip edit-tip">

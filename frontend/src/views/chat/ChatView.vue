@@ -127,20 +127,16 @@
                       </span>
                     </p>
                     <div class="pending-row">
-                      <el-select
+                      <!-- 部门按官网「机构设置」的栏目分组（党群/行政/教学/教辅/附属），
+                           49 条平铺学生翻不到底；建议部门会带「（建议）」后缀 -->
+                      <DepartmentSelect
                         v-model="msg.pendingDeptId"
                         size="small"
-                        clearable
+                        width="280px"
                         placeholder="选择部门（不确定就交给学校统一处理）"
-                        style="width: 280px"
-                        @visible-change="(v) => v && loadDepartments()"
-                      >
-                        <el-option
-                          v-for="d in departments"
-                          :key="d.id"
-                          :value="d.id"
-                          :label="d.id === msg.suggestedDepartmentId ? d.name + '（建议）' : d.name" />
-                      </el-select>
+                        :options="departments"
+                        :suggested-id="msg.suggestedDepartmentId"
+                        @visible-change="(v) => v && loadDepartments()" />
                       <el-button
                         size="small"
                         type="primary"
@@ -482,6 +478,7 @@ import MarkdownIt from 'markdown-it'
 import { useChatStore } from '../../stores/chat'
 import { submitAnswerFeedback } from '../../api/feedback'
 import { getDepartments } from '../../api/department'
+import DepartmentSelect from '../../components/DepartmentSelect.vue'
 import { submitPendingQuestion } from '../../api/pending'
 
 const md = new MarkdownIt()

@@ -181,11 +181,15 @@ CREATE TABLE IF NOT EXISTS departments (
     id BIGSERIAL PRIMARY KEY,
     name VARCHAR(100) NOT NULL,
     contact VARCHAR(100),
+    -- 机构分类（v21）：PARTY 党群 / ADMIN 行政 / TEACHING 教学 / SUPPORT 教辅 /
+    -- AFFILIATED 附属 / ENTERPRISE 校办企业，对应官网「机构设置」栏目
+    category VARCHAR(20),
     create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     update_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     deleted INT DEFAULT 0
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uk_departments_name ON departments(name) WHERE deleted = 0;
+CREATE INDEX IF NOT EXISTS idx_departments_category ON departments (category);
 
 INSERT INTO roles (name, label, builtin, description)
 SELECT 'DEPT_ADMIN', '部门管理员', 1, '本部门文档上传与待解答问题'
@@ -219,21 +223,30 @@ CREATE INDEX IF NOT EXISTS idx_pending_user ON pending_questions(user_id);
 -- v13：咸阳师范学院真实部门种子（与 migrate-v13-department-seeds.sql 同步）
 -- 来源：官网 39 个部门子站标题，整理为 38 个部门；管理员账号需在管理页逐个创建
 -- =============================================================
-INSERT INTO departments (name, contact) VALUES
-    ('化学与化工学院', NULL), ('计算机学院', NULL), ('教育科学学院', NULL),
-    ('马克思主义学院', NULL), ('美术学院', NULL), ('数学与统计学院', NULL),
-    ('体育学院', NULL), ('文学与传播学院', NULL), ('物理与电子工程学院', NULL),
-    ('音乐学院', NULL), ('于右任书法学院', NULL), ('地理与环境学院', NULL),
-    ('设计学院', NULL), ('秦都书院', NULL),
-    ('党政办公室', NULL), ('教务处', NULL), ('科学研究处', NULL),
-    ('人事处', NULL), ('财务与资产管理处', NULL), ('后勤保障与安全保卫处', NULL),
-    ('基建处', NULL), ('审计处', NULL), ('发展规划与社会合作处', NULL),
-    ('国际交流处', NULL), ('离退休工作处', NULL), ('学生工作处', NULL),
-    ('党委组织部', NULL), ('党委宣传部', NULL), ('党委统战部', NULL),
-    ('工会委员会', NULL), ('团委', NULL), ('教学质量评估中心', NULL),
-    ('招生办公室', NULL), ('就业指导中心', NULL), ('培训教育学院', NULL),
-    ('图书馆', NULL),
-    ('附属中学', NULL), ('基础教育集团', NULL)
+INSERT INTO departments (name, contact, category) VALUES
+    -- 教学机构（官网「教学机构」栏目）
+    ('化学与化工学院', NULL, 'TEACHING'), ('计算机学院', NULL, 'TEACHING'),
+    ('教育科学学院', NULL, 'TEACHING'), ('马克思主义学院', NULL, 'TEACHING'),
+    ('美术学院', NULL, 'TEACHING'), ('数学与统计学院', NULL, 'TEACHING'),
+    ('体育学院', NULL, 'TEACHING'), ('文学与传播学院', NULL, 'TEACHING'),
+    ('物理与电子工程学院', NULL, 'TEACHING'), ('音乐学院', NULL, 'TEACHING'),
+    ('于右任书法学院', NULL, 'TEACHING'), ('地理与环境学院', NULL, 'TEACHING'),
+    ('设计学院', NULL, 'TEACHING'), ('秦都书院', NULL, 'TEACHING'),
+    ('培训教育学院', NULL, 'TEACHING'),
+    -- 党群机构
+    ('党政办公室', NULL, 'PARTY'), ('学生工作处', NULL, 'PARTY'),
+    ('党委组织部', NULL, 'PARTY'), ('党委宣传部', NULL, 'PARTY'),
+    ('党委统战部', NULL, 'PARTY'), ('工会委员会', NULL, 'PARTY'), ('团委', NULL, 'PARTY'),
+    -- 行政机构
+    ('教务处', NULL, 'ADMIN'), ('科学研究处', NULL, 'ADMIN'), ('人事处', NULL, 'ADMIN'),
+    ('财务与资产管理处', NULL, 'ADMIN'), ('后勤保障与安全保卫处', NULL, 'ADMIN'),
+    ('基建处', NULL, 'ADMIN'), ('审计处', NULL, 'ADMIN'),
+    ('发展规划与社会合作处', NULL, 'ADMIN'), ('国际交流处', NULL, 'ADMIN'),
+    ('离退休工作处', NULL, 'ADMIN'), ('教学质量评估中心', NULL, 'ADMIN'),
+    ('招生办公室', NULL, 'ADMIN'), ('就业指导中心', NULL, 'ADMIN'),
+    -- 教辅与附属
+    ('图书馆', NULL, 'SUPPORT'),
+    ('附属中学', NULL, 'AFFILIATED'), ('基础教育集团', NULL, 'AFFILIATED')
 ON CONFLICT (name) WHERE deleted = 0 DO NOTHING;
 
 
@@ -241,11 +254,14 @@ ON CONFLICT (name) WHERE deleted = 0 DO NOTHING;
 -- v14：部门种子修正（与 migrate-v14-department-fixes.sql 同步）
 -- 官网 2026 年核实：补 12 个、改 2 名、合并 1 个，最终 49 个部门
 -- =============================================================
-INSERT INTO departments (name, contact) VALUES
-    ('外国语学院', NULL), ('历史文化学院', NULL), ('经济与管理学院', NULL),
-    ('纪委办公室', NULL), ('学科建设办公室', NULL), ('信息化建设办公室', NULL),
-    ('实验室管理处', NULL), ('国有资产管理处', NULL), ('继续教育学院', NULL),
-    ('档案馆', NULL), ('学报编辑部', NULL), ('附属小学', NULL)
+INSERT INTO departments (name, contact, category) VALUES
+    ('外国语学院', NULL, 'TEACHING'), ('历史文化学院', NULL, 'TEACHING'),
+    ('经济与管理学院', NULL, 'TEACHING'), ('继续教育学院', NULL, 'TEACHING'),
+    ('纪委办公室', NULL, 'PARTY'),
+    ('学科建设办公室', NULL, 'ADMIN'), ('信息化建设办公室', NULL, 'ADMIN'),
+    ('国有资产管理处', NULL, 'ADMIN'), ('学报编辑部', NULL, 'ADMIN'),
+    ('实验室管理处', NULL, 'SUPPORT'), ('档案馆', NULL, 'SUPPORT'),
+    ('附属小学', NULL, 'AFFILIATED')
 ON CONFLICT (name) WHERE deleted = 0 DO NOTHING;
 
 UPDATE departments SET name = '招生就业处', update_time = now()
@@ -430,6 +446,53 @@ INSERT INTO permissions (code, name, module, description, sort) VALUES
     ('integration:manage', '数据库接入', 'admin',
      '启用数据库接入，并把业务库数据导入知识库（仅管理员）', 95)
 ON CONFLICT (code) DO NOTHING;
+
+-- =============================================================
+-- v21：部门机构分类（与 migrate-v21-department-category.sql 同步）
+-- 建表与种子已带 category；这段只处理「表是老结构建出来的」的场景
+-- =============================================================
+ALTER TABLE departments ADD COLUMN IF NOT EXISTS category VARCHAR(20);
+CREATE INDEX IF NOT EXISTS idx_departments_category ON departments (category);
+
+UPDATE departments SET category = 'TEACHING'
+WHERE category IS NULL AND name IN (
+    '文学与传播学院', '数学与统计学院', '物理与电子工程学院', '化学与化工学院',
+    '历史文化学院', '地理与环境学院', '外国语学院', '马克思主义学院',
+    '计算机学院', '体育学院', '美术学院', '于右任书法学院', '音乐学院',
+    '教育科学学院', '经济与管理学院', '设计学院', '秦都书院',
+    '培训学院', '培训教育学院', '继续教育学院');
+
+UPDATE departments SET category = 'PARTY'
+WHERE category IS NULL AND name IN (
+    '党政办公室', '党委组织部', '党委宣传部', '党委统战部',
+    '学生工作处', '工会委员会', '团委', '纪委办公室');
+
+UPDATE departments SET category = 'ADMIN'
+WHERE category IS NULL AND name IN (
+    '教务处', '人事处', '科学研究处', '发展规划与社会合作处',
+    '学科建设办公室', '财务与资产管理处', '审计处', '基建处',
+    '后勤保障与安全保卫处', '国际交流处', '离退休工作处',
+    '信息化建设办公室', '招生就业处', '招生办公室', '就业指导中心',
+    '教学质量评估中心', '国有资产管理处', '学报编辑部');
+
+UPDATE departments SET category = 'SUPPORT'
+WHERE category IS NULL AND name IN ('图书馆', '档案馆', '实验室管理处');
+
+UPDATE departments SET category = 'AFFILIATED'
+WHERE category IS NULL AND name IN ('附属中学', '附属小学', '基础教育集团');
+
+-- 兜底：未匹配名单的（如手工新增）归行政，并在通知里留痕
+DO $$
+DECLARE
+    missing text;
+BEGIN
+    SELECT string_agg(name, '、') INTO missing
+    FROM departments WHERE category IS NULL;
+    IF missing IS NOT NULL THEN
+        RAISE NOTICE '以下部门不在官网分类名单中，已兜底归为行政机构，请确认：%', missing;
+    END IF;
+END $$;
+UPDATE departments SET category = 'ADMIN' WHERE category IS NULL;
 
 -- =============================================================
 -- 表注释统一放在 database/99z-comments.sql

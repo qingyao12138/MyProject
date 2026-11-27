@@ -25,6 +25,8 @@ import {
   ElTabs,
   ElTag,
   ElUpload,
+  ElProgress,
+  ElSwitch,
 } from 'element-plus'
 
 export default {
@@ -42,4 +44,6 @@ export default {
   ElTabs,
   ElTag,
   ElUpload,
+  ElProgress,
+  ElSwitch,
 }

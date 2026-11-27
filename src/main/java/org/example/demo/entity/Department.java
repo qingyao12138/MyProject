@@ -23,6 +23,14 @@ public class Department {
     /** 对外联系方式（电话/办公地点），展示在部门下拉与解答页，便于学生追问 */
     private String contact;
 
+    /**
+     * 机构分类：PARTY / ADMIN / TEACHING / SUPPORT / AFFILIATED / ENTERPRISE。
+     * 对应官网「机构设置」的栏目，用于下拉分组与部门管理页筛选。
+     *
+     * @see org.example.demo.enums.DepartmentCategory
+     */
+    private String category;
+
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 

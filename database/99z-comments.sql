@@ -18,7 +18,7 @@ BEGIN
             ('permissions',             '权限点目录：code 如 knowledge:review，module 用于页面分组'),
             ('role_permissions',        '角色默认拥有的权限点'),
             ('user_permissions',        '账号级权限例外：granted=1 额外授予，granted=0 从角色收回'),
-            ('departments',             '部门清单：名称、联系方式、软删标记'),
+            ('departments',             '部门清单：名称、联系方式、机构分类（党群/行政/教学/教辅/附属/校办企业）、软删标记'),
             ('pending_questions',       '拒答问题流转单：建议部门、认领部门、回答与入库文档'),
             ('documents',               '文档元数据：状态、来源、发布时间、部门归属、内容哈希去重'),
             ('document_chunks',         '检索核心：切片正文、1024 维向量、全文索引、父块指针'),

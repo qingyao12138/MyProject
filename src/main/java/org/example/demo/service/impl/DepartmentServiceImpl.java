@@ -10,6 +10,7 @@ import org.example.demo.entity.Document;
 import org.example.demo.entity.PendingQuestion;
 import org.example.demo.entity.User;
 import org.example.demo.entity.UserRole;
+import org.example.demo.enums.DepartmentCategory;
 import org.example.demo.mapper.DepartmentMapper;
 import org.example.demo.mapper.DocumentMapper;
 import org.example.demo.mapper.PendingQuestionMapper;
@@ -46,6 +47,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         for (DepartmentVO vo : list) {
             vo.setAdminName(departmentMapper.selectAdminName(vo.getId()));
             vo.setAdminCount(departmentMapper.countAdmins(vo.getId()));
+            // 中文名由枚举统一给出，前端不需要再维护一张 code→中文 的映射表
+            vo.setCategoryLabel(DepartmentCategory.labelOf(vo.getCategory()));
         }
         return list;
     }
@@ -61,8 +64,11 @@ public class DepartmentServiceImpl implements DepartmentService {
         Department department = new Department();
         department.setName(name);
         department.setContact(request.getContact());
+        // 未传分类按行政机构兜底：官网的部门绝大多数是行政机构，
+        // 这样接口对老调用方保持兼容，又不会留下 NULL 分类的孤条
+        department.setCategory(resolveCategory(request.getCategory()));
         departmentMapper.insert(department);
-        log.info("部门创建：{}（id={}）", name, department.getId());
+        log.info("部门创建：{}（id={}，分类={}）", name, department.getId(), department.getCategory());
     }
 
     @Override
@@ -78,7 +84,14 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
         department.setName(name);
         department.setContact(request.getContact());
+        department.setCategory(resolveCategory(request.getCategory()));
         departmentMapper.updateById(department);
+    }
+
+    /** 分类码校验与兜底，见 DepartmentRequest.category 的说明 */
+    private String resolveCategory(String code) {
+        DepartmentCategory category = DepartmentCategory.of(code);
+        return category == null ? DepartmentCategory.ADMIN.name() : category.name();
     }
 
     @Override

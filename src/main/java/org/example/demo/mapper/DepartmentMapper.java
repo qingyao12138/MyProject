@@ -19,6 +19,7 @@ public interface DepartmentMapper extends BaseMapper<Department> {
             SELECT d.id            AS id,
                    d.name          AS name,
                    d.contact       AS contact,
+                   d.category      AS category,
                    (SELECT count(*) FROM documents doc
                      WHERE doc.department_id = d.id AND doc.deleted = 0) AS documentCount,
                    (SELECT count(*) FROM pending_questions p
@@ -28,7 +29,16 @@ public interface DepartmentMapper extends BaseMapper<Department> {
                        AS pendingCount
             FROM departments d
             WHERE d.deleted = 0
-            ORDER BY d.id
+            ORDER BY CASE d.category
+                         WHEN 'PARTY' THEN 1
+                         WHEN 'ADMIN' THEN 2
+                         WHEN 'TEACHING' THEN 3
+                         WHEN 'SUPPORT' THEN 4
+                         WHEN 'AFFILIATED' THEN 5
+                         WHEN 'ENTERPRISE' THEN 6
+                         ELSE 7
+                     END,
+                     d.id
             """)
     List<org.example.demo.vo.DepartmentVO> selectWithStats();
 

@@ -12,8 +12,23 @@ const loading = ref(false)
 const list = ref([])
 
 const deptDialog = ref(false)
-const deptForm = ref({ id: null, name: '', contact: '' })
+const deptForm = ref({ id: null, name: '', contact: '', category: 'ADMIN' })
 const saving = ref(false)
+
+// 机构分类（与官网「机构设置」栏目一致）。code 存库，label 展示；
+// ENTERPRISE（校办企业）官网栏目为空但保留，企业挂牌后不用改代码
+const CATEGORIES = [
+  { code: 'PARTY', label: '党群机构' },
+  { code: 'ADMIN', label: '行政机构' },
+  { code: 'TEACHING', label: '教学机构' },
+  { code: 'SUPPORT', label: '教辅机构' },
+  { code: 'AFFILIATED', label: '附属机构' },
+  { code: 'ENTERPRISE', label: '校办企业' }
+]
+const CATEGORY_TAG = {
+  PARTY: 'danger', ADMIN: 'primary', TEACHING: 'success',
+  SUPPORT: 'warning', AFFILIATED: 'info', ENTERPRISE: 'info'
+}
 
 const adminDialog = ref(false)
 const adminForm = ref({ deptId: null, deptName: '', username: '', password: '' })
@@ -41,12 +56,17 @@ async function fetchList() {
 }
 
 function openCreate() {
-  deptForm.value = { id: null, name: '', contact: '' }
+  deptForm.value = { id: null, name: '', contact: '', category: 'ADMIN' }
   deptDialog.value = true
 }
 
 function openEdit(row) {
-  deptForm.value = { id: row.id, name: row.name, contact: row.contact || '' }
+  deptForm.value = {
+    id: row.id,
+    name: row.name,
+    contact: row.contact || '',
+    category: row.category || 'ADMIN'
+  }
   deptDialog.value = true
 }
 
@@ -197,6 +217,13 @@ onMounted(fetchList)
     </div>
 
     <el-table :data="list" v-loading="loading" class="dept-table">
+      <el-table-column label="分类" width="100">
+        <template #default="{ row }">
+          <el-tag :type="CATEGORY_TAG[row.category] || 'info'" size="small" effect="plain">
+            {{ row.categoryLabel || row.category || '未分类' }}
+          </el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="name" label="部门" min-width="160" />
       <el-table-column prop="contact" label="联系方式" min-width="140">
         <template #default="{ row }">{{ row.contact || '—' }}</template>
@@ -234,6 +261,11 @@ onMounted(fetchList)
       <el-form label-width="70px">
         <el-form-item label="部门名" required>
           <el-input v-model="deptForm.name" maxlength="100" placeholder="如：教务处" />
+        </el-form-item>
+        <el-form-item label="分类" required>
+          <el-select v-model="deptForm.category" style="width: 100%">
+            <el-option v-for="c in CATEGORIES" :key="c.code" :value="c.code" :label="c.label" />
+          </el-select>
         </el-form-item>
         <el-form-item label="联系方式">
           <el-input v-model="deptForm.contact" maxlength="100"
