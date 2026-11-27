@@ -43,6 +43,7 @@ docker run -d --name "$NAME" \
   -v "$PWD/database/nt_01_document_tables.sql:/docker-entrypoint-initdb.d/11-document-tables.sql:ro" \
   -v "$PWD/database/nt_02_document_summaries.sql:/docker-entrypoint-initdb.d/12-document-summaries.sql:ro" \
   -v "$PWD/database/migrate-v12-departments.sql:/docker-entrypoint-initdb.d/13-departments.sql:ro" \
+  -v "$PWD/database/99z-comments.sql:/docker-entrypoint-initdb.d/99z-comments.sql:ro" \
   pgvector/pgvector:pg16 >/dev/null || { echo "[FAIL] 容器启动失败"; exit 1; }
 
 echo "[2/4] 等待初始化脚本执行完成"
@@ -75,6 +76,15 @@ for t in users chat_history operation_log documents document_chunks document_par
   v=$(q "SELECT to_regclass('public.$t') IS NOT NULL;")
   if [ "$v" = "t" ]; then printf '  [OK]   %s\n' "$t"
   else printf '  [FAIL] %s 不存在\n' "$t"; FAIL=$((FAIL+1)); fi
+done
+
+# 表注释由 99z-comments.sql 在所有建表脚本之后执行。
+# 之前把 COMMENT 放在 init.sql 末尾，document_summaries 还没建出来就报错，
+# 所以这里专门盯一下「注释是否真的写上了」，而不是只看表在不在。
+for t in users document_summaries document_tables; do
+  v=$(q "SELECT obj_description('public.$t'::regclass) IS NOT NULL;")
+  if [ "$v" = "t" ]; then printf '  [OK]   %s 有注释\n' "$t"
+  else printf '  [FAIL] %s 缺注释（99z-comments.sql 未执行）\n' "$t"; FAIL=$((FAIL+1)); fi
 done
 
 echo "[4/4] 检查关键列（每一条都对应一个曾经 500 的接口）"

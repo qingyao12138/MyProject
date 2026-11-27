@@ -70,6 +70,8 @@ SELECT t.id, t.document_id, t.sheet_name, t.columns, t.rows, t.row_count
 FROM document_tables t
 JOIN documents d ON d.id = t.document_id AND d.status = 1 AND d.deleted = 0;
 
+COMMENT ON VIEW document_tables_public IS '视图：只暴露已发布未删除文档的结构化表格，供只读账号查询';
+
 GRANT SELECT ON document_tables_public TO rag_reader;
 
 -- 保险：即使有人误执行了全库授权，这里也会撤销

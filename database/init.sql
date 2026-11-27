@@ -430,3 +430,9 @@ INSERT INTO permissions (code, name, module, description, sort) VALUES
     ('integration:manage', '数据库接入', 'admin',
      '启用数据库接入，并把业务库数据导入知识库（仅管理员）', 95)
 ON CONFLICT (code) DO NOTHING;
+
+-- =============================================================
+-- 表注释统一放在 database/99z-comments.sql
+-- 原因：document_summaries / document_tables 由后续挂载的迁移脚本创建，
+-- 在本文件末尾 COMMENT 会因表还不存在而报错。99z 在所有脚本之后执行。
+-- =============================================================

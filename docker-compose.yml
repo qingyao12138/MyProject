@@ -70,6 +70,8 @@ services:
       # 而 pc_01 开头是 DROP TABLE IF EXISTS document_parents，挂进来会把刚建的表删掉；
       # pc_02 是拿现有分块回填父块，空库无数据可填。两者只用于存量库升级。
       - ./docker/pg-init/99-restore-dump.sh:/docker-entrypoint-initdb.d/99-restore-dump.sh:ro
+      # 表注释：必须最后跑（document_summaries / document_tables 由前面的迁移脚本创建）
+      - ./database/99z-comments.sql:/docker-entrypoint-initdb.d/99z-comments.sql:ro
       # 数据库备份放这里，首次启动会自动恢复（没有也不影响，只是空库）
       - ./migrate_out:/dump:ro
     healthcheck:
