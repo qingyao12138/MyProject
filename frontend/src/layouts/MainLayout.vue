@@ -30,11 +30,16 @@
               :key="item.sessionId"
               type="button"
               class="chat-item"
-              :class="{ 'is-active': String(item.sessionId) === String(chatStore.currentSessionId) }"
+              :class="{
+                'is-active': String(item.sessionId) === String(chatStore.currentSessionId),
+                // 生成中的会话：乐观插入的项（turns=0）或已有会话的新一轮在生成
+                'is-pending': item.pending
+              }"
               :title="item.title"
               @click="openSession(item)"
             >
               <span class="chat-item-text">{{ item.title }}</span>
+              <span v-if="item.pending" class="chat-item-live" title="正在生成回答"></span>
             </button>
           </template>
         </div>
@@ -578,6 +583,21 @@ async function submitPassword() {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 生成中的会话：标题右侧一颗呼吸的小圆点，告诉用户「这条在跑，切走也不会丢」 */
+.chat-item-live {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brand, #2f7d5f);
+  animation: live-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1); }
 }
 
 .rail-empty {

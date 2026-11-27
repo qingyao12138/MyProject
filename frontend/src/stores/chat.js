@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { askStream, deleteSession as deleteSessionApi, getChatHistory, getSession, renameSession as renameSessionApi } from '../api/chat'
 import { getMyAnswerFeedback } from '../api/feedback'
 
@@ -39,7 +39,26 @@ export const useChatStore = defineStore('chat', () => {
   const currentTitle = ref('')
   const history = ref([]) // 原始问答记录，一条一轮
   const historyLoading = ref(false)
-  const sending = ref(false)
+
+  /**
+   * 正在进行的生成，key = sessionId（meta 事件返回真实 id 前是 tmp-*）。
+   *
+   * value.messages 保存的是【当前视图数组的引用】——切走时视图换一个新数组，
+   * 旧数组留在这里继续被 SSE 填充，切回时把引用还回来，内容一点不少。
+   * 这就是「生成中切走再切回」不丢会话的全部机制。
+   *
+   * 生成结束后 entry 从表里移除：落库记录会出现在 history，侧栏不再需要乐观项。
+   */
+  const liveGenerations = reactive(new Map())
+
+  // 视图是否正在生成：只看「与当前视图同数组的活跃 entry」。
+  // 其他会话在后台生成不影响这里——用户可以边等 A 会话边在 B 会话提问。
+  const sending = computed(() => {
+    for (const entry of liveGenerations.values()) {
+      if (!entry.done && entry.controller && entry.messages === messages.value) return true
+    }
+    return false
+  })
 
   /**
    * 思考档位（本轮生效）。空值/off 表示不思考。
@@ -89,7 +108,13 @@ export const useChatStore = defineStore('chat', () => {
     return parts.join(' · ')
   }
 
-  let controller = null
+  /** 找到与当前视图绑定的活跃生成（停止生成、切会话恢复都用它） */
+  function entryOfView() {
+    for (const entry of liveGenerations.values()) {
+      if (!entry.done && entry.messages === messages.value) return entry
+    }
+    return null
+  }
 
   // 会话标识落本地，刷新或误关标签页后还能接着问
   watch(currentSessionId, (value) => {
@@ -135,7 +160,29 @@ export const useChatStore = defineStore('chat', () => {
         })
       }
     })
-    return [...map.values()]
+    // 乐观插入：提问还没落库（回答在生成中）也要立刻出现在侧栏，
+    // 否则「切走再切回」看起来像会话丢了。history 里已有同名会话的
+    // （该会话的第二轮生成中）不重复插入，只打 pending 标记。
+    for (const entry of liveGenerations.values()) {
+      if (entry.done) continue
+      if (!map.has(entry.key)) {
+        map.set(entry.key, {
+          sessionId: entry.key,
+          id: null,
+          title: entry.question,
+          time: entry.startedAt,
+          turns: 0,
+          pending: true
+        })
+      }
+    }
+    const list = [...map.values()]
+    // 生成中的标记统一补上（含 history 里已有但当前轮在生成的）
+    for (const item of list) {
+      const entry = liveGenerations.get(item.sessionId)
+      if (entry && !entry.done) item.pending = true
+    }
+    return list
   })
 
   // 按 今天 / 昨天 / 更早 分组，和主流 AI 界面一致
@@ -166,7 +213,10 @@ export const useChatStore = defineStore('chat', () => {
   })
 
   function newChat() {
-    stop()
+    // 刻意不调 stop()：切走时正在生成的会话要继续在后台跑（与常见 chat 一致）。
+    // 它的 messages 数组引用已经登记在 liveGenerations 里，流照常填充；
+    // 这里只是把视图换成一个空数组，当前会话的内容留在原处，随时切回。
+    // 真正需要停止生成的是「停止生成」按钮和删除会话。
     messages.value = []
     currentSessionId.value = null
     currentTitle.value = ''
@@ -186,7 +236,16 @@ export const useChatStore = defineStore('chat', () => {
   async function openSession(sessionId) {
     // 消息已在该会话里就不重复拉；刷新后 messages 为空，要允许用同一个 id 重新载入
     if (!sessionId || (sessionId === currentSessionId.value && messages.value.length)) return
-    stop()
+    // 该会话正在后台生成：直接把它的消息数组换回视图（同一引用，SSE 继续往里写），
+    // 不走 history 接口——那里还没有它的记录
+    const live = liveGenerations.get(sessionId)
+    if (live && !live.done) {
+      messages.value = live.messages
+      currentSessionId.value = sessionId
+      currentTitle.value = live.question
+      return
+    }
+    // 切走当前会话时**不中断**它的生成：entry 引用在 liveGenerations 里，继续后台跑
     try {
       const res = await getSession(sessionId)
       const records = res.data || []
@@ -229,7 +288,8 @@ export const useChatStore = defineStore('chat', () => {
 
   /** 问答：先插入占位消息，随 SSE 增量填充 */
   async function send(question, filters, replaceHistoryId) {
-    if (sending.value) return
+    // 只拦「当前视图」的并发：别的会话在后台生成不碍着这里发新消息
+    if (entryOfView()) return
     const text = String(question || '').trim()
     if (!text) return
 
@@ -255,9 +315,19 @@ export const useChatStore = defineStore('chat', () => {
     const aiMessage = messages.value[messages.value.length - 1]
     if (!currentTitle.value) currentTitle.value = text
 
-    sending.value = true
+    // 登记成"进行中的会话"：提问立刻出现在侧栏；切走后 SSE 继续填充这里的数组
+    const entry = reactive({
+      key: currentSessionId.value || `tmp-${Date.now()}`,
+      messages: messages.value, // 引用：视图切走后旧数组在这里继续被填充
+      aiMessage,
+      question: text,
+      controller: null,
+      done: false,
+      startedAt: new Date().toISOString()
+    })
+    liveGenerations.set(entry.key, entry)
 
-    controller = askStream({
+    entry.controller = askStream({
       question: text,
       sessionId: currentSessionId.value,
       replaceHistoryId,
@@ -267,6 +337,13 @@ export const useChatStore = defineStore('chat', () => {
       // 界面上选了"关"却在思考，是最容易踩的一个坑
       thinkLevel: thinkLevel.value,
       onMeta: (meta) => {
+        // 新会话第一次拿到后端分配的真实 id：把 entry 从 tmp key 迁移过去，
+        // 侧栏乐观项、切回恢复都以真实 id 为准
+        if (entry.key !== meta.sessionId) {
+          liveGenerations.delete(entry.key)
+          entry.key = meta.sessionId
+          liveGenerations.set(entry.key, entry)
+        }
         currentSessionId.value = meta.sessionId
         aiMessage.sources = meta.sources || []
         aiMessage.refused = !!meta.refused
@@ -302,8 +379,9 @@ export const useChatStore = defineStore('chat', () => {
         aiMessage.suggestedDepartmentId = result.suggestedDepartmentId || null
         aiMessage.suggestedDepartmentName = result.suggestedDepartmentName || null
         currentSessionId.value = result.sessionId
-        sending.value = false
-        controller = null
+        // 生成结束：乐观项完成使命——落库记录已进 history，侧栏由真实数据接管
+        entry.done = true
+        liveGenerations.delete(entry.key)
         // 有正文才算"新回答"：拒答和空回答不值得把人从别的页面叫回来
         if (result.answer && result.answer.trim()) {
           pendingReply.value = {
@@ -316,8 +394,9 @@ export const useChatStore = defineStore('chat', () => {
       },
       onError: (error) => {
         aiMessage.streaming = false
-        sending.value = false
-        controller = null
+        // 失败同样清理：错误信息已写进气泡，不留乐观项悬在侧栏
+        entry.done = true
+        liveGenerations.delete(entry.key)
         if (error.aborted) {
           aiMessage.stopped = true
           if (!aiMessage.content) aiMessage.content = '已停止生成。'
@@ -331,13 +410,13 @@ export const useChatStore = defineStore('chat', () => {
     })
   }
 
-  /** 停止生成 */
+  /** 停止生成：只停当前视图正在跑的这一条，其他会话的后台生成不受影响 */
   function stop() {
-    if (controller) {
-      controller.abort()
-      controller = null
+    const entry = entryOfView()
+    if (entry?.controller) {
+      entry.controller.abort()
+      // 清理由 onError({aborted}) 分支完成
     }
-    sending.value = false
   }
 
   async function fetchHistory(size = 60, keyword = '') {
@@ -367,6 +446,14 @@ export const useChatStore = defineStore('chat', () => {
   async function removeSession(sessionId) {
     const removed = await deleteSessionApi(sessionId)
     history.value = history.value.filter((record) => record.sessionId !== sessionId)
+    // 该会话正在生成：删会话意味着这轮回答也没了去处，先停掉再清乐观项，
+    // 否则侧栏会残留一个指向已删会话的「生成中」项，完成时还会报错
+    const entry = liveGenerations.get(sessionId)
+    if (entry && !entry.done) {
+      entry.done = true
+      entry.controller?.abort()
+      liveGenerations.delete(sessionId)
+    }
     if (currentSessionId.value === sessionId) {
       newChat()
     }

@@ -135,13 +135,18 @@ ok = await step('用户管理页（表格 + 懒加载 chunk）', async () => {
 
 ok = await step('知识库页（上传 + 分页 + 表格）', async () => {
   await page.goto(`${BASE}/knowledge`, { waitUntil: 'networkidle' })
-  await page.waitForSelector('.el-table__row', { timeout: 15000 })
+  // 空库（语料未导入）时 el-table 用 v-if 不渲染，只有空状态提示——
+  // 等待条件必须是「表格或空状态」二选一，用例不绑定"库里有文档"这个环境前提
+  await page.waitForSelector('.el-table, .blank', { timeout: 15000 })
   const rows = await page.locator('.el-table__row').count()
-  const pager = await page.locator('.el-pagination').count()
+  if (!rows) {
+    await page.screenshot({ path: path.join(SHOT, '3-knowledge.png') })
+    return '空库空状态正常'
+  }
   const header = await page.locator('.el-table__header').first().innerText()
   if (!header.includes('归属')) throw new Error('文档表缺少「归属」列')
   await page.screenshot({ path: path.join(SHOT, '3-knowledge.png') })
-  return `${rows} 行，分页器 ${pager} 个，含归属列`
+  return `${rows} 行，含归属列`
 }) && ok
 
 ok = await step('部门账号弹窗（绑定 / 移出）', async () => {
