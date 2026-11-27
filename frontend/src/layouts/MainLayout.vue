@@ -186,7 +186,13 @@ onMounted(async () => {
 })
 
 // 窄屏用抽屉；桌面端折叠即整条收起，把宽度让给对话
-const collapsed = computed(() => !isNarrow.value && (isCollapse.value || compact.value))
+/**
+ * 侧栏是否折叠。isCollapse 是唯一的用户可控状态——
+ * 旧实现把 compact（窗口 ≤1180px）也参与判断，结果 761~1180px 区间里
+ * collapsed 恒为 true，汉堡按钮怎么点都展不开（width:0 + pointer-events:none），
+ * 用户看起来就是「侧栏不见了」。现在 compact 只在跨越断点时给默认值（见 syncViewport）。
+ */
+const collapsed = computed(() => !isNarrow.value && isCollapse.value)
 
 const toolNav = computed(() => {
   const base = [
@@ -285,6 +291,9 @@ function syncViewport() {
   compact.value = mqCompact ? mqCompact.matches : false
   isNarrow.value = mqNarrow ? mqNarrow.matches : false
   if (!isNarrow.value) mobileOpen.value = false
+  // 跨越 1180px 断点时切换默认态：中屏默认收起（给内容让宽度），宽屏默认展开。
+  // 只在断点变化瞬间设置，之后用户用汉堡按钮切的状态不被覆盖。
+  isCollapse.value = compact.value
 }
 
 onMounted(() => {
