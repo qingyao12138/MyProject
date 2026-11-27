@@ -19,6 +19,7 @@ import org.example.demo.mapper.UserRoleMapper;
 import org.example.demo.dto.CreateUserRequest;
 import org.example.demo.service.DepartmentService;
 import org.example.demo.service.UserService;
+import org.example.demo.util.AuditDetailContext;
 import org.example.demo.vo.DepartmentVO;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -150,15 +151,20 @@ public class DepartmentServiceImpl implements DepartmentService {
         if (userMapper.selectRoleNamesByUserId(userId).contains("ADMIN")) {
             throw new IllegalArgumentException("超级管理员是全局视角，不归属任何部门");
         }
+        String oldDeptName = user.getDepartmentId() == null
+                ? "无" : departmentName(user.getDepartmentId());
         // updateById 默认忽略 null 字段，解绑时写不进去；用专用 UPDATE 显式置值
         userMapper.updateDepartment(userId, departmentId);
+        // 审计详情：接口参数只有两个 id，写「谁从哪转到哪」才有追溯价值
+        AuditDetailContext.set("账号 " + user.getUsername() + " 加入部门 " + department.getName()
+                + "（原：" + oldDeptName + "）");
         log.info("账号绑定部门：{} -> {}（部门 {}）", user.getUsername(), department.getName(), departmentId);
     }
 
     @Override
     @Transactional
     public void unbindAccount(Long departmentId, Long userId) {
-        requireDepartment(departmentId);
+        Department department = requireDepartment(departmentId);
         User user = requireActiveUser(userId);
         if (!departmentId.equals(user.getDepartmentId())) {
             throw new IllegalArgumentException("该账号不属于本部门");
@@ -168,7 +174,13 @@ public class DepartmentServiceImpl implements DepartmentService {
                     "部门管理员不能直接移出部门：先在「用户管理」改成其他角色，否则他会失去本部门全部文档与答疑权限");
         }
         userMapper.updateDepartment(userId, null);
+        AuditDetailContext.set("账号 " + user.getUsername() + " 移出部门 " + department.getName());
         log.info("账号移出部门：{}（原部门 {}）", user.getUsername(), departmentId);
+    }
+
+    private String departmentName(Long departmentId) {
+        Department department = departmentMapper.selectById(departmentId);
+        return department == null ? "#" + departmentId : department.getName();
     }
 
     private User requireActiveUser(Long userId) {

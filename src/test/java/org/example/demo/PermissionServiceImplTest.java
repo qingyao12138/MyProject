@@ -11,7 +11,9 @@ import org.example.demo.mapper.RolePermissionMapper;
 import org.example.demo.mapper.UserMapper;
 import org.example.demo.mapper.UserPermissionMapper;
 import org.example.demo.service.impl.PermissionServiceImpl;
+import org.example.demo.util.AuditDetailContext;
 import org.example.demo.vo.UserPermissionVO;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -102,6 +104,12 @@ class PermissionServiceImplTest {
         return u;
     }
 
+    @AfterEach
+    void clearAuditDetail() {
+        // ThreadLocal 不随测试方法自动清，避免上一个用例的 diff 影响下一个断言
+        AuditDetailContext.clear();
+    }
+
     @Nested
     @DisplayName("角色权限")
     class RolePermissions {
@@ -162,6 +170,20 @@ class PermissionServiceImplTest {
 
             verify(rolePermissionMapper).delete(any());
             verify(rolePermissionMapper, never()).insert(any(RolePermission.class));
+        }
+
+        @Test
+        @DisplayName("审计详情写 +新增 -移除，而不是整份矩阵")
+        void recordsRoleDiff() {
+            when(roleMapper.selectIdByName("REVIEWER")).thenReturn(4L);
+            when(rolePermissionMapper.selectCodesByRole("REVIEWER"))
+                    .thenReturn(List.of("chat:ask", "knowledge:review"));
+            catalog("chat:ask", "knowledge:review", "knowledge:delete");
+
+            service.updateRolePermissions("REVIEWER", List.of("chat:ask", "knowledge:delete"));
+
+            assertEquals("角色 REVIEWER：+knowledge:delete -knowledge:review",
+                    AuditDetailContext.get());
         }
 
         @Test
@@ -243,6 +265,23 @@ class PermissionServiceImplTest {
             assertEquals(1, rows.stream().filter(r -> r.getGranted() == 1).count());
             assertEquals(1, rows.stream().filter(r -> r.getGranted() == 0).count());
             assertEquals(3L, rows.stream().filter(r -> r.getGranted() == 1).findFirst().orElseThrow().getPermissionId());
+        }
+
+        @Test
+        @DisplayName("账号权限审计比对最终生效集合，而不是罗列授予/收回动作")
+        void recordsEffectiveDiff() {
+            when(userMapper.selectById(2L)).thenReturn(user(2L, "zhangsan"));
+            when(userMapper.selectRoleNamesByUserId(2L)).thenReturn(List.of("STUDENT"));
+            catalog("chat:ask", "nav:view", "stats:view");
+            // 改前：角色基础 2 项；改后：收回 nav:view、单独授予 stats:view
+            when(permissionMapper.selectEffectiveCodes(2L))
+                    .thenReturn(List.of("chat:ask", "nav:view"),
+                            List.of("chat:ask", "stats:view"));
+
+            service.updateUserPermissions(2L, List.of("stats:view"), List.of("nav:view"));
+
+            assertEquals("账号 zhangsan（STUDENT）：+stats:view -nav:view",
+                    AuditDetailContext.get());
         }
     }
 

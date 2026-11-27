@@ -16,6 +16,7 @@ import org.example.demo.entity.OperationLog;
 import org.example.demo.entity.User;
 import org.example.demo.mapper.OperationLogMapper;
 import org.example.demo.mapper.UserMapper;
+import org.example.demo.util.AuditDetailContext;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -79,6 +80,10 @@ public class AuditLogAspect {
             // 先记失败再原样抛出：这里只观察，不改变异常语义
             record(auditLog, pjp.getArgs(), false, e.getMessage(), System.currentTimeMillis() - start);
             throw e;
+        } finally {
+            // ThreadLocal 必须清：线程池复用线程，不清会把这次请求的 diff
+            // 带到下一个请求的审计记录里
+            AuditDetailContext.clear();
         }
     }
 
@@ -106,7 +111,12 @@ public class AuditLogAspect {
             }
             entry.setUsername(username);
 
-            if (auditLog.recordArgs()) {
+            String precise = AuditDetailContext.get();
+            if (StringUtils.hasText(precise)) {
+                // 业务侧算好的变更摘要优先：权限矩阵这类接口的参数是 id/集合，
+                // 直接序列化只能看出"提交过"，看不出"改了什么"
+                entry.setDetail(truncate(precise, MAX_DETAIL));
+            } else if (auditLog.recordArgs()) {
                 entry.setDetail(describeArgs(args));
             }
 

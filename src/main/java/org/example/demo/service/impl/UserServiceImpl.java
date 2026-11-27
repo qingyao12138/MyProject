@@ -8,6 +8,7 @@ import org.example.demo.common.AuthException;
 import org.example.demo.dto.LoginRequest;
 import org.example.demo.dto.CreateUserRequest;
 import org.example.demo.dto.RegisterRequest;
+import org.example.demo.entity.Department;
 import org.example.demo.entity.User;
 import org.example.demo.entity.UserRole;
 import org.example.demo.mapper.UserMapper;
@@ -16,6 +17,7 @@ import org.example.demo.mapper.RoleMapper;
 import org.example.demo.mapper.UserRoleMapper;
 import org.example.demo.service.PermissionService;
 import org.example.demo.service.UserService;
+import org.example.demo.util.AuditDetailContext;
 import org.example.demo.util.JwtUtil;
 import org.example.demo.vo.LoginVO;
 import org.example.demo.vo.UserVO;
@@ -365,6 +367,8 @@ public class UserServiceImpl implements UserService {
             throw new IllegalArgumentException("部门管理员必须选择部门");
         }
 
+        String oldRole = currentRoles.isEmpty() ? "无" : currentRoles.get(0);
+        String oldDeptName = departmentNameOrNone(user.getDepartmentId());
         user.setDepartmentId(targetDept);
         userMapper.updateById(user);
 
@@ -374,9 +378,13 @@ public class UserServiceImpl implements UserService {
         userRole.setRoleId(roleId);
         userRoleMapper.insert(userRole);
 
+        // 审计详情写「旧 → 新」：参数里只有 userId 和目标角色，
+        // 看不出改之前是什么，出事时无法判断该恢复成哪个角色
+        AuditDetailContext.set("账号 " + user.getUsername()
+                + "：角色 " + oldRole + " → " + target
+                + "；部门 " + oldDeptName + " → " + departmentNameOrNone(targetDept));
         log.info("账号角色已修改：operator={}，userId={}（{}），{} → {}，部门={}",
-                operatorId, userId, user.getUsername(),
-                currentRoles.isEmpty() ? "无" : currentRoles.get(0), target, targetDept);
+                operatorId, userId, user.getUsername(), oldRole, target, targetDept);
     }
 
     @Override
@@ -410,6 +418,15 @@ public class UserServiceImpl implements UserService {
     private void bumpTokenVersion(User user) {
         int current = user.getTokenVersion() == null ? 0 : user.getTokenVersion();
         user.setTokenVersion(current + 1);
+    }
+
+    /** 部门名用于审计详情；无部门写「无」，部门被删但 id 还在时写 #id，不吞信息 */
+    private String departmentNameOrNone(Long departmentId) {
+        if (departmentId == null) {
+            return "无";
+        }
+        Department department = departmentMapper.selectById(departmentId);
+        return department == null ? "#" + departmentId : department.getName();
     }
 
     /** 16 位随机密码，剔除易混淆字符（0/O/1/l/I），保证满足 8 位+字母数字策略 */

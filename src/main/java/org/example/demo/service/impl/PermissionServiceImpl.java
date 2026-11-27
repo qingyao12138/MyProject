@@ -16,6 +16,7 @@ import org.example.demo.mapper.RolePermissionMapper;
 import org.example.demo.mapper.UserMapper;
 import org.example.demo.mapper.UserPermissionMapper;
 import org.example.demo.service.PermissionService;
+import org.example.demo.util.AuditDetailContext;
 import org.example.demo.vo.PermissionVO;
 import org.example.demo.vo.RolePermissionVO;
 import org.example.demo.vo.UserPermissionVO;
@@ -124,6 +125,7 @@ public class PermissionServiceImpl implements PermissionService {
         }
         Long roleId = requireRole(role);
         Set<String> target = validateCodes(codes);
+        Set<String> before = new TreeSet<>(rolePermissionMapper.selectCodesByRole(role));
 
         // 整组替换：先删后插。增量更新会留下「页面取消勾选但库里还在」的幽灵授权，
         // 而权限配置页的正确性完全依赖「页面所见 = 库里所存」
@@ -131,6 +133,9 @@ public class PermissionServiceImpl implements PermissionService {
                 new LambdaQueryWrapper<RolePermission>().eq(RolePermission::getRoleId, roleId));
         insertRolePermissions(roleId, target);
 
+        // 审计记差异而不是"提交了一份矩阵"：答辩被问"谁把审核员的删除权开了"，
+        // 详情里要能直接看到 +knowledge:delete
+        AuditDetailContext.set(diffText("角色 " + role, before, target));
         log.info("角色权限已更新：role={}，共 {} 项：{}", role, target.size(), target);
     }
 
@@ -147,9 +152,11 @@ public class PermissionServiceImpl implements PermissionService {
                 throw new IllegalArgumentException("该角色没有默认预设：" + role);
             }
         }
+        Set<String> before = new TreeSet<>(rolePermissionMapper.selectCodesByRole(role));
         rolePermissionMapper.delete(
                 new LambdaQueryWrapper<RolePermission>().eq(RolePermission::getRoleId, roleId));
         insertRolePermissions(roleId, target);
+        AuditDetailContext.set(diffText("角色 " + role + " 恢复默认", before, target));
         log.info("角色权限已恢复默认：role={}，共 {} 项", role, target.size());
     }
 
@@ -191,9 +198,14 @@ public class PermissionServiceImpl implements PermissionService {
         if (user == null) {
             throw new IllegalArgumentException("用户不存在");
         }
-        if (userMapper.selectRoleNamesByUserId(userId).contains(ADMIN)) {
+        List<String> roles = userMapper.selectRoleNamesByUserId(userId);
+        if (roles.contains(ADMIN)) {
             throw new IllegalArgumentException("超级管理员恒有全部权限，不可配置例外");
         }
+        String role = roles.isEmpty() ? "STUDENT" : roles.get(0);
+        // 账号级授权是"角色继承 ± 例外"，直接比对最终生效集合，
+        // 比罗列"新增授予/取消授予/新增收回"更贴近阅读者关心的问题
+        Set<String> before = new TreeSet<>(effectivePermissions(userId, role));
         Set<String> grantSet = validateCodes(granted);
         Set<String> revokeSet = validateCodes(revoked);
         Set<String> overlap = new TreeSet<>(grantSet);
@@ -206,6 +218,9 @@ public class PermissionServiceImpl implements PermissionService {
         insertUserPermissions(userId, grantSet, 1);
         insertUserPermissions(userId, revokeSet, 0);
 
+        Set<String> after = new TreeSet<>(effectivePermissions(userId, role));
+        AuditDetailContext.set(diffText(
+                "账号 " + user.getUsername() + "（" + labelOf(role) + "）", before, after));
         log.info("账号权限已更新：userId={}（{}），授予 {} 项、收回 {} 项：授予={}，收回={}",
                 userId, user.getUsername(), grantSet.size(), revokeSet.size(), grantSet, revokeSet);
     }
@@ -300,6 +315,31 @@ public class PermissionServiceImpl implements PermissionService {
     private String labelOf(String role) {
         String label = roleMapper.selectLabelByName(role);
         return label == null || label.isBlank() ? role : label;
+    }
+
+    /**
+     * 生成「+新增 -移除」的可读差异。两边集合都按字典序，同样的改动每次写法一致，
+     * 便于日志检索比对；没有变化时明确写「无变化」，避免详情为空看起来像没记上。
+     */
+    private String diffText(String prefix, Set<String> before, Set<String> after) {
+        Set<String> added = new TreeSet<>(after);
+        added.removeAll(before);
+        Set<String> removed = new TreeSet<>(before);
+        removed.removeAll(after);
+        if (added.isEmpty() && removed.isEmpty()) {
+            return prefix + "：无变化";
+        }
+        StringBuilder text = new StringBuilder(prefix).append("：");
+        if (!added.isEmpty()) {
+            text.append("+").append(String.join(" +", added));
+        }
+        if (!removed.isEmpty()) {
+            if (!added.isEmpty()) {
+                text.append(" ");
+            }
+            text.append("-").append(String.join(" -", removed));
+        }
+        return text.toString();
     }
 
     private List<String> splitCodes(String csv) {
