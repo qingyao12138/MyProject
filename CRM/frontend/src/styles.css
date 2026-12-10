@@ -1,0 +1,1545 @@
+/* ============================================================================
+   业务运营中心 · 全局样式
+   ----------------------------------------------------------------------------
+   原则（与 theme.ts 同步，改皮肤只改这两处）：
+   - 令牌先行：颜色/圆角/阴影/字阶都走 :root 变量，页面里不写死色值。
+   - 界面九成是中性灰白，主操作走墨黑；赭橙只给链接、选中态与图表首色，状态色只做语义标签。
+   - 圆角一套：4 / 6 / 10；阴影两档；字阶一套；数字统一等宽。
+   ========================================================================== */
+
+:root {
+  /* 文本 */
+  --ink: #16181b;
+  --ink-2: #4f5457;
+  --muted: #6e7276;
+  --faint: #9ea2a4;
+
+  /* 线 / 底 */
+  --line: #e6e4de;
+  --line-strong: #d9d6ce;
+  --ground: #f6f5f2;
+  --surface: #ffffff;
+  --surface-2: #fbfaf8;
+  --surface-3: #f1efea;
+
+  /* 主操作色（墨黑，与 theme.ts BRAND.ink 同值） */
+  --ink-hover: #2a2d31;
+
+  /* 强调色（赭橙，与 theme.ts BRAND.accent 同值）：只给链接、选中、图表首色 */
+  --accent: #b4551f;
+  --accent-ink: #8e3f16;
+  --accent-weak: #fbeee6;
+
+  /* 语义色（只用于标签与提示） */
+  --ok: #2e7a4f;
+  --warn: #9a6516;
+  --danger: #a63d33;
+
+  /* 圆角 */
+  --r-1: 4px;
+  --r-2: 6px;
+  --r-3: 10px;
+
+  /* 阴影 */
+  --shadow-1: 0 1px 2px rgba(26, 26, 24, 0.05);
+  --shadow-2: 0 10px 30px -14px rgba(26, 26, 24, 0.22);
+
+  /* 磨砂玻璃（2026-12-09 增补，全局铺开）：侧栏、顶栏、卡片、表格、弹窗、抽屉、
+     下拉、消息条、登录卡片统一走同一套玻璃，透明度分档——越靠"浮层"越透，
+     越承载数据越实。玻璃要透出东西才像玻璃，所以页面底层还有一层环境光（body::before）。 */
+  --glass: rgba(255, 255, 255, 0.58);
+  --glass-2: rgba(255, 255, 255, 0.64);
+  --glass-3: rgba(252, 251, 249, 0.48);
+  --glass-blur: blur(20px) saturate(150%);
+  --glass-blur-lg: blur(28px) saturate(165%);
+  --glass-line: rgba(255, 255, 255, 0.62);
+  --glass-ring: rgba(22, 24, 27, 0.07);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  /* 极细颗粒：磨砂的"砂"，压在玻璃面上，给毛面一点实体感 */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.42'/%3E%3C/svg%3E");
+
+  /* 字阶 */
+  --t-title: 18px;
+  --t-h2: 16px;
+  --t-body: 14px;
+  --t-small: 13px;
+  --t-label: 12px;
+
+  --font: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ============ 基础 ============ */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: var(--t-body);
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 环境光：极淡的两团暖光 + 一团冷光，铺在页面最底层。
+   玻璃要"有东西可磨"才看得出磨砂，纯平灰底上 blur 等于没效果，所以先给一层几乎看不见的色温。 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(980px 680px at 2% -12%, rgba(180, 85, 31, 0.26), rgba(180, 85, 31, 0) 62%),
+    radial-gradient(820px 580px at 100% -4%, rgba(46, 82, 104, 0.2), rgba(46, 82, 104, 0) 64%),
+    radial-gradient(760px 720px at 74% 110%, rgba(180, 85, 31, 0.15), rgba(180, 85, 31, 0) 66%);
+  /* 环境光极慢地漂：玻璃后头的光在动，毛面才有"活"的感觉（46s 走 2%，不到察觉阈值） */
+  animation: ambient-drift 46s ease-in-out infinite alternate;
+}
+
+@keyframes ambient-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-1.8%, -1.2%, 0) scale(1.05);
+  }
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+/* 数字等宽：金额、数量、日期在同一列里上下对齐 */
+.ant-table,
+.stat-value,
+.ant-descriptions-item-content,
+.mc-meta,
+.notif-body {
+  font-variant-numeric: tabular-nums;
+}
+
+.page-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  background: var(--ground);
+}
+
+/* ============ 应用骨架 ============ */
+
+/* 骨架层不铺死底色，让 body 的环境光透上来，侧栏/顶栏的磨砂才有东西可磨 */
+.ant-layout {
+  background: transparent;
+}
+
+/* 侧栏：半透明毛面 + 细颗粒，内容在它下面滚过时会透出一点影子 */
+.ant-layout-sider {
+  background: var(--glass-3) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-inline-end: 1px solid var(--glass-ring);
+  box-shadow: var(--glass-inset), 1px 0 26px -14px rgba(22, 24, 27, 0.2);
+  isolation: isolate;
+}
+
+.ant-layout-sider::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--grain);
+  opacity: 0.45;
+}
+
+/* 顶栏：与侧栏同一张毛玻璃；粘顶后内容从它下面穿过，才有"隔着一层"的感觉 */
+.app-header.ant-layout-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.46) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--glass-ring);
+  isolation: isolate;
+}
+
+.app-header.ant-layout-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--grain);
+  opacity: 0.4;
+}
+
+/* 侧栏顶部留白（品牌块已按需求移除，用空白保持菜单起笔位置稳定） */
+.sider-top {
+  height: 18px;
+}
+
+/* 侧栏菜单：阶段标题小而灰，条目正常色，选中＝墨色左描边 + 浅底 */
+.ant-layout-sider .ant-menu {
+  border-inline-end: none !important;
+  padding: 8px 0 16px;
+  background: transparent;
+}
+
+.ant-layout-sider .ant-menu-item {
+  font-size: var(--t-small);
+  transition: background 0.15s, color 0.15s;
+}
+
+.ant-layout-sider .ant-menu-item-selected {
+  font-weight: 600;
+  box-shadow: inset 2px 0 0 var(--ink);
+}
+
+.ant-layout-sider:not(.ant-layout-sider-collapsed) .ant-menu-submenu-title {
+  margin-top: 6px;
+  font-size: var(--t-label) !important;
+  font-weight: 500;
+  color: var(--muted) !important;
+}
+
+.ant-layout-sider:not(.ant-layout-sider-collapsed) .ant-menu-submenu-title .ant-menu-item-icon {
+  font-size: var(--t-small);
+  color: var(--faint);
+}
+
+.ant-layout-sider .ant-menu-sub.ant-menu-inline {
+  background: transparent !important;
+}
+
+.ant-layout-sider-trigger {
+  border-top: 1px solid var(--glass-ring);
+  color: var(--muted);
+  background: transparent !important;
+}
+
+/* 顶栏 */
+.ant-layout-header {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--line);
+  padding: 0 20px !important;
+  height: 52px !important;
+  line-height: 52px !important;
+  box-shadow: none;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.head-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-2);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.head-icon:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+.head-user {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px 0 4px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.head-user:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.head-user .ant-avatar {
+  background: var(--ink);
+  color: #f7f6f1;
+  font-size: var(--t-label);
+  font-weight: 600;
+}
+
+.head-user .head-name {
+  font-size: var(--t-small);
+  color: var(--ink);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============ 页面骨架 ============ */
+.page {
+  padding: 20px 24px 28px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.page-header .ant-typography {
+  margin: 0 !important;
+  letter-spacing: -0.2px;
+}
+
+.page-header .ant-typography h4,
+.page-header h4.ant-typography {
+  font-size: var(--t-title);
+  font-weight: 600;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+}
+
+.page-sub {
+  margin: 4px 0 0;
+  font-size: var(--t-small);
+  color: var(--muted);
+}
+
+/* ============ 表格 ============ */
+/* 容器：一条细线 + 一个圆角，不再叠阴影 */
+.ant-table-wrapper .ant-table-container {
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: var(--r-3);
+  background: rgba(255, 255, 255, 0.86);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), 0 1px 2px rgba(22, 24, 27, 0.035);
+  overflow: hidden;
+}
+
+/* 固定列必须是近实底：它要盖住横向滚过来的列。实测给固定列加 backdrop-filter
+   在 sticky 单元格上不生效，会露出下层的字，所以这里不做磨砂，只对齐容器色 */
+.ant-table-cell-fix-left,
+.ant-table-cell-fix-right {
+  background: rgba(255, 255, 255, 0.985) !important;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th {
+  background: var(--surface-2) !important;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: var(--t-label);
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid var(--line) !important;
+  padding: 10px 12px;
+}
+
+.ant-table-wrapper .ant-table-thead > tr > th::before {
+  display: none;
+}
+
+.ant-table-tbody > tr > td {
+  padding-block: 10px;
+  border-bottom: 1px solid #efeee8;
+  transition: background 0.15s;
+}
+
+.ant-table-tbody > tr:hover > td {
+  background: #f7f8f3 !important;
+}
+
+.ant-table-tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+/* R16-9：全站表格（列表页 + 弹窗内表格）表头与数据一律水平居中，
+   覆盖 antd 默认左对齐与列上显式写的 align，避免各处口径不一 */
+.ant-table-wrapper .ant-table-thead > tr > th,
+.ant-table-wrapper .ant-table-tbody > tr > td,
+.ant-table-wrapper .ant-table-tbody > tr > th,
+.ant-table-wrapper .ant-table-summary > tr > td,
+.ant-table-wrapper .ant-table-summary > tr > th {
+  text-align: center !important;
+}
+
+.ant-table-wrapper .ant-table-placeholder > td,
+.ant-table-wrapper .ant-empty {
+  text-align: center !important;
+}
+
+.ant-table-wrapper .ant-table-container table {
+  border-radius: var(--r-3);
+}
+
+/* 分页器 */
+.ant-pagination {
+  margin-top: 14px !important;
+}
+
+.ant-pagination .ant-pagination-item {
+  border-radius: var(--r-2);
+  border-color: var(--line-strong);
+}
+
+.ant-pagination .ant-pagination-item:hover {
+  border-color: var(--ink);
+}
+
+.ant-pagination .ant-pagination-item:hover a {
+  color: var(--ink);
+}
+
+.ant-pagination .ant-pagination-item-active {
+  border-color: var(--ink);
+  background: var(--surface-3);
+}
+
+.ant-pagination .ant-pagination-item-active a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ============ 页头工具栏 ============ */
+/* 主操作（新建 XX）：实心主色，悬停加深 1px 抬起，按下回落 */
+.page-header .ant-btn-primary:not(.ant-btn-sm) {
+  height: 34px;
+  padding: 0 16px;
+  font-size: var(--t-body);
+  font-weight: 500;
+  border-radius: var(--r-2);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  box-shadow: none;
+  transition: background 0.15s, border-color 0.15s, transform 0.12s;
+}
+
+.page-header .ant-btn-primary:not(.ant-btn-sm):hover {
+  background: var(--ink-hover) !important;
+  border-color: var(--ink-hover) !important;
+  transform: translateY(-1px);
+}
+
+.page-header .ant-btn-primary:not(.ant-btn-sm):active {
+  transform: translateY(0);
+}
+
+/* 工具按钮（筛选 / 列设置）：细线幽灵风格 */
+.page-header .ant-btn-sm.ant-btn-default,
+.page-header .ant-btn-sm:not(.ant-btn-primary) {
+  height: 30px;
+  padding: 0 12px;
+  font-size: var(--t-small);
+  border-radius: var(--r-2);
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-weight: 500;
+  box-shadow: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.page-header .ant-btn-sm.ant-btn-default:hover,
+.page-header .ant-btn-sm:not(.ant-btn-primary):hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--surface-3);
+}
+
+.page-header .ant-btn-sm.ant-btn-default:active,
+.page-header .ant-btn-sm:not(.ant-btn-primary):active {
+  transform: scale(0.98);
+}
+
+.page-header .ant-btn-sm .ant-btn-icon {
+  font-size: var(--t-small);
+  margin-inline-end: 4px;
+}
+
+/* 筛选条件计数角标 */
+.page-header .ant-badge-count {
+  background: var(--ink);
+  font-size: 10px;
+  min-width: 16px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--surface);
+  font-weight: 600;
+}
+
+/* 页头搜索框与工具按钮同高，工具栏一眼齐平 */
+.page-header .ant-input-affix-wrapper,
+.page-header .ant-input {
+  height: 30px;
+  border-radius: var(--r-2);
+  font-size: var(--t-small);
+}
+
+.page-header .ant-input-affix-wrapper .ant-input {
+  height: auto;
+  font-size: var(--t-small);
+}
+
+/* 表格行内操作：默认安静（无边无底），悬停才浮起；主操作靠字重与主色区分，不靠色块 */
+.ant-table-tbody .ant-btn-sm {
+  height: 26px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+.ant-table-tbody .ant-btn-sm:hover {
+  border-color: transparent !important;
+  background: var(--accent-weak);
+  color: var(--accent-ink) !important;
+}
+
+.ant-table-tbody .ant-btn-sm.ant-btn-primary {
+  background: transparent;
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.ant-table-tbody .ant-btn-sm.ant-btn-primary:hover {
+  background: var(--accent-weak) !important;
+  color: var(--accent-ink) !important;
+}
+
+/* 页头下拉筛选器 */
+.page-header .ant-select:not(.ant-select-multiple) .ant-select-selector {
+  height: 30px !important;
+  border-radius: var(--r-2) !important;
+  border-color: var(--line-strong) !important;
+  font-size: var(--t-small);
+}
+
+.page-header .ant-select:not(.ant-select-multiple):hover .ant-select-selector {
+  border-color: var(--ink) !important;
+}
+
+.page-header .ant-select:not(.ant-select-multiple).ant-select-focused .ant-select-selector {
+  border-color: var(--ink) !important;
+  box-shadow: 0 0 0 3px rgba(22, 24, 27, 0.1) !important;
+}
+
+/* R16-10 筛选条件行：正在编辑的那一行浮起 */
+.filter-card {
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+.filter-row:focus-within .filter-card {
+  background: var(--surface) !important;
+  border-color: var(--ink) !important;
+  box-shadow: 0 0 0 2px rgba(22, 24, 27, 0.08);
+}
+
+/* ============ 按钮（非页头场景） ============ */
+.ant-btn {
+  border-radius: var(--r-2);
+  font-weight: 500;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.12s;
+}
+
+.ant-btn-primary:not(:disabled):hover {
+  background: var(--ink-hover) !important;
+}
+
+.ant-btn-primary:not(:disabled):active {
+  transform: translateY(0.5px);
+}
+
+.ant-btn-default:not(:disabled):hover {
+  border-color: var(--ink) !important;
+  color: var(--ink) !important;
+}
+
+.ant-btn-sm {
+  border-radius: var(--r-2);
+}
+
+.ant-btn-link {
+  color: var(--accent);
+}
+
+.ant-btn-link:not(:disabled):hover {
+  color: var(--accent-ink) !important;
+}
+
+/* ============ 标签 ============ */
+.ant-tag {
+  border-radius: var(--r-1);
+  padding-inline: 8px;
+  font-size: var(--t-label);
+  line-height: 20px;
+  border: none;
+  font-weight: 500;
+  margin-inline-end: 0;
+}
+
+/* 订单列表「关联产品」列：一行两枚，长的截断，超出的收进 +N。
+   原来是一色一环的彩色标签，按数组索引取色（还带紫色），既无意义又把行高撑到三行 */
+.prod-cell {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.prod-cell .prod-chip.ant-tag {
+  max-width: 112px;
+  padding-inline: 6px;
+  height: 20px;
+  line-height: 18px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: var(--r-1);
+  border: 1px solid rgba(22, 24, 27, 0.06);
+  background: #f4f2ed;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+/* 点了才展开详情，所以保留一处最轻的反馈：只变底色 */
+.prod-cell .prod-chip.ant-tag:hover {
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+
+.prod-cell .prod-chip-more.ant-tag {
+  max-width: none;
+  flex: none;
+  padding-inline: 5px;
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--muted);
+}
+
+/* ============ Modal / Drawer / 浮层：磨砂玻璃 ============ */
+.ant-modal .ant-modal-content {
+  border-radius: var(--r-3);
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  backdrop-filter: var(--glass-blur-lg);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-inset), 0 30px 70px -28px rgba(10, 12, 14, 0.42), 0 2px 8px rgba(10, 12, 14, 0.08);
+  padding: 20px 24px;
+}
+
+/* 遮罩也带一点点虚化：后面那一页被磨掉一档，弹窗才像浮在玻璃上 */
+.ant-modal-mask,
+.ant-drawer-mask {
+  background: rgba(22, 24, 27, 0.26) !important;
+  -webkit-backdrop-filter: blur(2.5px);
+  backdrop-filter: blur(2.5px);
+}
+
+.ant-drawer .ant-drawer-content {
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  backdrop-filter: var(--glass-blur-lg);
+}
+
+.ant-drawer .ant-drawer-header {
+  border-bottom: 1px solid var(--glass-ring);
+  padding: 14px 20px;
+  background: transparent;
+}
+
+.ant-drawer .ant-drawer-title {
+  font-size: var(--t-h2);
+  font-weight: 600;
+}
+
+/* 下拉、气泡、选择器面板、轻提示：都是"浮在页面上的一小片玻璃" */
+.ant-dropdown .ant-dropdown-menu,
+.ant-popover .ant-popover-inner,
+.ant-select-dropdown,
+.ant-picker-dropdown .ant-picker-panel-container,
+.ant-message .ant-message-notice-content,
+.ant-notification .ant-notification-notice {
+  background: var(--glass-2);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-inset), 0 18px 44px -20px rgba(10, 12, 14, 0.34);
+}
+
+.ant-dropdown .ant-dropdown-menu,
+.ant-popover .ant-popover-inner,
+.ant-select-dropdown {
+  border-radius: var(--r-2);
+}
+
+.ant-modal .ant-modal-header {
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 14px;
+  margin-bottom: 16px;
+  background: transparent;
+}
+
+.ant-modal .ant-modal-title {
+  font-size: var(--t-h2);
+  font-weight: 600;
+}
+
+.ant-modal .ant-modal-footer {
+  margin-top: 20px;
+}
+
+/* ============ 卡片 / 面板：同样一张玻璃，比弹窗更薄一档 ============ */
+.ant-card {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-inset), 0 1px 2px rgba(22, 24, 27, 0.04);
+}
+
+.ant-card .ant-card-head {
+  border-bottom: 1px solid var(--glass-ring);
+}
+
+/* 不支持毛玻璃的老内核：退回实色，别让字糊在照片上 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ant-card {
+    background: var(--surface);
+  }
+
+  .ant-modal .ant-modal-content,
+  .ant-drawer .ant-drawer-content,
+  .ant-dropdown .ant-dropdown-menu,
+  .ant-popover .ant-popover-inner,
+  .ant-select-dropdown,
+  .ant-message .ant-message-notice-content {
+    background: var(--surface);
+  }
+
+  .ant-layout-sider {
+    background: var(--surface-2) !important;
+  }
+
+  .app-header.ant-layout-header {
+    background: var(--surface) !important;
+  }
+}
+
+/* ============ 链接文字 ============ */
+.plain-link {
+  cursor: pointer;
+  color: var(--ink);
+  font-weight: 500;
+  transition: color 0.15s;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.plain-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: rgba(180, 85, 31, 0.35);
+  text-underline-offset: 3px;
+}
+
+/* 截断长文本：省略号 + 悬停变色，暗示可点 */
+.ellip-hint {
+  cursor: pointer;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  transition: color 0.15s;
+}
+
+.ellip-hint:hover {
+  color: var(--accent);
+}
+
+/* ============ 联系人胶囊 ============ */
+.contact-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  cursor: pointer;
+  font-size: var(--t-small);
+  color: var(--ink-2);
+  line-height: 20px;
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+
+.contact-pill:hover {
+  background: var(--accent-weak);
+  color: var(--accent-ink);
+}
+
+.contact-pill.is-primary .contact-name {
+  font-weight: 600;
+}
+
+.contact-more {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  color: var(--muted);
+  font-size: var(--t-label);
+  cursor: pointer;
+  line-height: 20px;
+  transition: background 0.15s, color 0.15s;
+}
+
+.contact-more:hover {
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+
+/* ============ 移动卡片 ============ */
+.mobile-card {
+  background: var(--surface);
+  border-radius: var(--r-3);
+  border: 1px solid var(--line);
+  padding: 14px 16px 12px;
+  margin-bottom: 10px;
+  box-shadow: var(--shadow-1);
+  transition: box-shadow 0.2s;
+}
+
+.mobile-card:active {
+  box-shadow: var(--shadow-2);
+}
+
+.mobile-card-title {
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+
+.mobile-card-line {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  margin: 2px 0;
+  word-break: break-all;
+}
+
+.mobile-card-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mobile-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 32px 0;
+}
+
+/* 结构化卡片（mc = mobile card） */
+.mc {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mc-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mc-title {
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-date {
+  color: var(--muted);
+  font-size: var(--t-label);
+  flex-shrink: 0;
+}
+
+.mc-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--t-label);
+  color: var(--ink-2);
+}
+
+.mc-progress {
+  color: var(--muted);
+}
+
+.mc-owner {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.mc-content {
+  color: var(--ink-2);
+  font-size: var(--t-small);
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+
+.mc-dims {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mc-dim {
+  padding: 1px 8px;
+  border-radius: var(--r-1);
+  font-size: var(--t-label);
+  line-height: 18px;
+}
+
+.mc-dim.a {
+  background: #eaf4ee;
+  color: var(--ok);
+}
+
+.mc-dim.b {
+  background: #f8f1e3;
+  color: var(--warn);
+}
+
+.mc-dim.c {
+  background: #eaf0f6;
+  color: #2c5273;
+}
+
+.mc-note {
+  font-size: var(--t-label);
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-2);
+  padding: 6px 10px;
+  line-height: 1.55;
+}
+
+.mc-note b {
+  color: var(--ink);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.mc-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.mc-muted {
+  color: var(--faint);
+  font-size: var(--t-label);
+}
+
+/* ============ 滚动条 ============ */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d5d2c9;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #b8b4a9;
+}
+
+/* ============ 空状态 ============ */
+.ant-empty {
+  padding: 48px 0;
+}
+
+.ant-empty .ant-empty-description {
+  color: var(--muted);
+  font-size: var(--t-small);
+}
+
+/* ============ 表单 ============ */
+.ant-form-item-label > label {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.ant-input,
+.ant-input-number,
+.ant-select-selector {
+  border-radius: var(--r-2) !important;
+}
+
+/* 焦点环统一主色：盖掉浏览器默认的蓝圈，换成 antd 的细描边 + 3px 淡晕 */
+.ant-input:focus,
+.ant-input:focus-visible,
+.ant-input-number:focus,
+.ant-input-number:focus-visible,
+.ant-input-affix-wrapper:focus,
+.ant-input-affix-wrapper:focus-within {
+  outline: none !important;
+  border-color: var(--ink) !important;
+  box-shadow: 0 0 0 3px rgba(22, 24, 27, 0.12) !important;
+}
+
+/* 浏览器自动填充的黄底改成纸色，避免和整页配色打架 */
+.ant-input:-webkit-autofill,
+.ant-input:-webkit-autofill:hover,
+.ant-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+}
+
+.ant-input:focus,
+.ant-input-focused,
+.ant-input-number:focus,
+.ant-input-number-focused,
+.ant-select-focused .ant-select-selector {
+  box-shadow: 0 0 0 3px rgba(22, 24, 27, 0.1) !important;
+}
+
+/* ============ 统计瓦片 ============ */
+.stat-row {
+  margin-top: 16px;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: var(--t-label);
+  margin-bottom: 4px;
+}
+
+.stat-value {
+  font-size: 26px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+}
+
+/* ============ Excel 式横向滑动 ============ */
+.ant-table-wrapper {
+  touch-action: pan-x pan-y;
+}
+
+.ant-table-body {
+  -webkit-overflow-scrolling: touch;
+}
+
+.ant-table-body::-webkit-scrollbar {
+  height: 8px;
+}
+
+.ant-table-body::-webkit-scrollbar-thumb {
+  background: #d5d2c9;
+  border-radius: 999px;
+}
+
+.ant-table-body::-webkit-scrollbar-track {
+  background: var(--surface-3);
+  border-radius: 999px;
+}
+
+.ant-table-cell {
+  white-space: nowrap;
+}
+
+/* 列宽不够时给省略号，而不是一刀切断 */
+.ant-table-tbody .ant-table-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============ 消息（铃铛气泡 / 手机抽屉） ============ */
+/* 长标题、长留言、长链接一律在容器内换行，避免把弹层撑出屏幕 */
+.notif-title,
+.notif-body {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.notif-item {
+  cursor: pointer;
+  border-radius: var(--r-2);
+  padding-inline: 8px !important;
+  transition: background 0.15s;
+}
+
+.notif-item:hover {
+  background: var(--surface-3);
+}
+
+.notif-more {
+  flex: 0 0 auto;
+  font-size: var(--t-label);
+  line-height: 18px;
+  color: var(--faint);
+  transition: color 0.15s;
+}
+
+.notif-item:hover .notif-more {
+  color: var(--accent);
+}
+
+/* 列表里正文最多两行，完整内容进详情弹窗 */
+.notif-snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+
+.notif-type {
+  margin-left: 8px;
+  padding: 0 5px;
+  font-size: var(--t-label);
+  color: var(--muted);
+  background: var(--surface-3);
+  border-radius: var(--r-1);
+}
+
+.ant-list-item-meta-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ============================================================================
+   登录页：整幅实景照片 + 居中玻璃卡片
+   ----------------------------------------------------------------------------
+   三段入场（按时间顺序）：
+   1) 起手近乎全黑，只有山影；
+   2) 照片从 1.06 倍回落并淡入，压暗层跟上；
+   3) 玻璃卡片升起，表单控件随后逐个落位。
+   全部用 transform / opacity，走合成层；系统开了「减少动效」直接出终态。
+   ========================================================================== */
+.auth {
+  position: relative;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 40px 24px;
+  background: #0d1116;
+}
+
+/* 背景照片：由 Login.tsx 通过内联 style 注入 url（Vite 打包后带 hash） */
+.auth-bg {
+  position: absolute;
+  inset: -5%;
+  background-size: cover;
+  background-position: 32% 58%;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transform: scale(1.06);
+  animation: auth-bg-in 1600ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+/* 压暗层：中间留一点亮，让白卡片从画面里浮出来 */
+.auth-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(760px 520px at 50% 52%, rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0) 72%),
+    linear-gradient(100deg, rgba(8, 12, 18, 0.46) 0%, rgba(8, 12, 18, 0.16) 42%, rgba(8, 12, 18, 0.1) 62%, rgba(8, 12, 18, 0.34) 100%),
+    linear-gradient(180deg, rgba(8, 12, 18, 0.26) 0%, rgba(8, 12, 18, 0) 26%, rgba(8, 12, 18, 0) 60%, rgba(8, 12, 18, 0.46) 100%);
+  opacity: 0;
+  animation: auth-fade 1100ms ease-out 120ms forwards;
+}
+
+.auth-card {
+  position: relative;
+  z-index: 1;
+  width: 396px;
+  max-width: 100%;
+  padding: 34px 32px 30px;
+  border-radius: 16px;
+  /* 磨砂：透进照片的色，但把轮廓糊掉；颗粒给一点毛面手感 */
+  background: rgba(255, 255, 255, 0.7);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.52);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    0 42px 92px -38px rgba(6, 10, 16, 0.7),
+    0 2px 10px rgba(6, 10, 16, 0.16);
+  isolation: isolate;
+  opacity: 0;
+  transform: translateY(22px);
+  animation: auth-up 780ms cubic-bezier(0.22, 0.61, 0.36, 1) 280ms forwards;
+}
+
+/* 玻璃上的细颗粒：只落在卡片范围内，不挡交互 */
+.auth-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--grain);
+  opacity: 0.55;
+}
+
+/* 卡片顶沿一道高光，模拟玻璃截面 */
+.auth-card::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 0;
+  height: 1px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+}
+
+.auth-card h2 {
+  margin: 0;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+  color: var(--ink);
+}
+
+.auth-sub {
+  margin: 8px 0 0;
+  font-size: var(--t-small);
+  color: #565954;
+  line-height: 1.6;
+}
+
+.auth-divider {
+  height: 1px;
+  background: rgba(22, 24, 27, 0.09);
+  margin: 20px 0 2px;
+}
+
+/* 表单控件逐个落位 */
+.auth-card .ant-form-item {
+  margin-bottom: 0;
+  margin-top: 16px;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: auth-up 520ms cubic-bezier(0.22, 0.61, 0.36, 1) forwards;
+}
+
+.auth-card .ant-form-item:nth-of-type(1) {
+  animation-delay: 400ms;
+}
+
+.auth-card .ant-form-item:nth-of-type(2) {
+  animation-delay: 480ms;
+}
+
+.auth-card .ant-form-item-label > label {
+  font-size: 11.5px;
+  color: #4c4f4b;
+  letter-spacing: 0.04em;
+  height: auto;
+}
+
+.auth-card .ant-form-item-label {
+  padding-bottom: 2px;
+}
+
+.auth-card .ant-input,
+.auth-card .ant-input-affix-wrapper {
+  height: 42px;
+  border-radius: 8px;
+  border-color: #e2dfd7;
+  font-size: 13.5px;
+  background: #fff;
+}
+
+.auth-card .ant-input-affix-wrapper .ant-input {
+  height: auto;
+}
+
+.auth-card .ant-btn-primary {
+  height: 44px;
+  margin-top: 22px;
+  border-radius: 8px;
+  background: var(--ink);
+  border-color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  opacity: 0;
+  transform: translateY(10px);
+  animation: auth-up 560ms cubic-bezier(0.22, 0.61, 0.36, 1) 560ms forwards;
+}
+
+.auth-card .ant-btn-primary:not(:disabled):hover {
+  background: var(--ink-hover) !important;
+  border-color: var(--ink-hover) !important;
+}
+
+.auth-foot {
+  margin: 14px 0 0;
+  font-size: var(--t-label);
+  color: #6a6d68;
+  text-align: center;
+  opacity: 0;
+  animation: auth-fade 600ms ease-out 640ms forwards;
+}
+
+.auth-legal {
+  position: absolute;
+  left: 32px;
+  bottom: 24px;
+  z-index: 1;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.6);
+  opacity: 0;
+  animation: auth-fade 900ms ease-out 900ms forwards;
+}
+
+.auth-legal span + span {
+  margin-left: 14px;
+}
+
+@keyframes auth-bg-in {
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes auth-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes auth-up {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ============================================================================
+   全局玻璃动效
+   ----------------------------------------------------------------------------
+   规矩：
+   - 只动 opacity / transform，走合成层，不触发布局；
+   - 层级感靠"先整页淡入，再让块级子孙按 60ms 递增升起"，像几块玻璃依次贴上来；
+   - 表格行只淡入、不位移（位移会影响 AntD 固定列 sticky 的定位计算）；
+   - 系统开了「减少动效」时，末尾的 reduce 规则会把时长压到 0.01ms，直接出终态。
+   ========================================================================== */
+@keyframes glass-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes glass-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 每个路由页：整页淡入（切换路由时页面组件重建，动画自然重播）。
+   节奏控制在全套 0.6s 内收完——后台是高频点击的地方，动效不能拖手 */
+.page {
+  animation: glass-fade 220ms ease-out both;
+}
+
+.page > * {
+  animation: glass-rise 380ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.page > *:nth-child(1) { animation-delay: 0ms; }
+.page > *:nth-child(2) { animation-delay: 45ms; }
+.page > *:nth-child(3) { animation-delay: 85ms; }
+.page > *:nth-child(4) { animation-delay: 120ms; }
+.page > *:nth-child(5) { animation-delay: 150ms; }
+.page > *:nth-child(n + 6) { animation-delay: 175ms; }
+
+/* 表格行逐行浮现（纯淡入） */
+.ant-table-tbody > tr {
+  animation: glass-fade 280ms ease-out both;
+}
+
+.ant-table-tbody > tr:nth-child(1) { animation-delay: 10ms; }
+.ant-table-tbody > tr:nth-child(2) { animation-delay: 30ms; }
+.ant-table-tbody > tr:nth-child(3) { animation-delay: 50ms; }
+.ant-table-tbody > tr:nth-child(4) { animation-delay: 70ms; }
+.ant-table-tbody > tr:nth-child(5) { animation-delay: 90ms; }
+.ant-table-tbody > tr:nth-child(6) { animation-delay: 110ms; }
+.ant-table-tbody > tr:nth-child(7) { animation-delay: 130ms; }
+.ant-table-tbody > tr:nth-child(8) { animation-delay: 150ms; }
+.ant-table-tbody > tr:nth-child(9) { animation-delay: 170ms; }
+.ant-table-tbody > tr:nth-child(10) { animation-delay: 190ms; }
+.ant-table-tbody > tr:nth-child(n + 11) { animation-delay: 205ms; }
+
+/* 侧栏菜单与顶栏右侧：比内容慢半拍浮出，先有"壳"再有"面" */
+.ant-layout-sider .ant-menu {
+  animation: glass-fade 380ms ease-out 40ms both;
+}
+
+.app-header .head-icon,
+.app-header .head-user {
+  animation: glass-fade 340ms ease-out 30ms both;
+}
+
+/* ============ 响应式 ============ */
+@media (max-width: 1023px) {
+  /* 窄屏：照片居中裁切，卡片跟着视口收窄 */
+  .auth {
+    padding: 24px 16px;
+  }
+
+  .auth-bg {
+    background-position: 46% 58%;
+  }
+
+  .auth-card {
+    width: 100%;
+    max-width: 420px;
+    padding: 28px 22px 24px;
+    border-radius: 14px;
+  }
+
+  .auth-legal {
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 768px) {
+  .page {
+    padding: 12px;
+  }
+
+  /* 移动卡片：提示独占一行，操作按钮换到下一行，避免和提示挤在一排 */
+  .mc-foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .mc-foot .ant-btn-sm {
+    height: 30px;
+    padding: 0 12px;
+    border: none;
+    background: var(--surface-3);
+    color: var(--ink-2);
+  }
+
+  .mc-foot .ant-btn-sm.ant-btn-primary {
+    background: var(--accent-weak);
+    color: var(--accent-ink);
+    font-weight: 600;
+  }
+
+  .page-header {
+    margin-bottom: 12px;
+  }
+
+  .page-header .ant-space {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .stat-row {
+    margin-top: 12px;
+  }
+
+  .stat-value {
+    font-size: 22px;
+  }
+
+  .head-user .head-name {
+    display: none;
+  }
+}
+
+/* 尊重系统「减少动效」设置 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+
+
+
+
+
+
+
+
+

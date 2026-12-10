@@ -1,0 +1,65 @@
+# crm-geo 一键部署（06 §6）：mysql + api + web
+# 用法：cd deploy && docker compose up -d
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: crm-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-crm_root_2026}
+      MYSQL_DATABASE: crm_geo
+      MYSQL_USER: crm
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-crm_pass_2026}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD:-crm_root_2026}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [crm]
+
+  api:
+    build: ../backend
+    container_name: crm-api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: mysql+pymysql://crm:${MYSQL_PASSWORD:-crm_pass_2026}@mysql:3306/crm_geo
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set in deploy/.env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set in deploy/.env}
+      # 黑盒 R6 缺陷P：容器默认 UTC，datetime.now() 写库比北京时间早 8 小时——固定业务时区
+      TZ: Asia/Shanghai
+      # 演示账号开关(R5 缺陷O)：.env 里设置 DEMO_ACCOUNTS=true 后需 up -d 重建生效
+      DEMO_ACCOUNTS: ${DEMO_ACCOUNTS:-false}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads_data:/app/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [crm]
+
+  web:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    container_name: crm-web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+    networks: [crm]
+
+volumes:
+  mysql_data:
+  uploads_data:
+
+networks:
+  crm:
+    driver: bridge
