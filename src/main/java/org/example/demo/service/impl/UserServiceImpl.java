@@ -43,6 +43,16 @@ public class UserServiceImpl implements UserService {
     /** 锁定时长（分钟）。15 分钟能显著拖慢爆破，又不至于让用户等到放弃 */
     private static final int LOCK_MINUTES = 15;
 
+    /**
+     * 超级管理员只能由初始部署创建：界面既不能新增，也不能把别的账号改成它。
+     * 唯一性由部署脚本保证，接口这里只负责"不许从界面再造一个"。
+     */
+    private static final String INIT_ONLY_ROLE = "ADMIN";
+
+    /** 学校管理员 / 系统管理员是岗位角色，每个最多 3 个账号（避免一人一套、责任不清） */
+    private static final Set<String> LIMITED_ROLES = Set.of("SCHOOL_ADMIN", "SYSTEM_ADMIN");
+    private static final int ROLE_ACCOUNT_LIMIT = 3;
+
     private final UserMapper userMapper;
     private final UserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
@@ -269,6 +279,13 @@ public class UserServiceImpl implements UserService {
         if (roleId == null) {
             throw new IllegalArgumentException("角色不存在：" + request.getRole());
         }
+        if (INIT_ONLY_ROLE.equals(role)) {
+            throw new IllegalArgumentException("超级管理员只能由系统初始化创建，不能在界面新增");
+        }
+        if (LIMITED_ROLES.contains(role) && userMapper.countByRole(role) >= ROLE_ACCOUNT_LIMIT) {
+            throw new IllegalArgumentException(roleLabelOf(role)
+                    + "最多 " + ROLE_ACCOUNT_LIMIT + " 个账号，已达上限，请先清理或改为其他角色");
+        }
         validatePasswordStrength(request.getPassword());
         Long dup = userMapper.selectCount(
                 new LambdaQueryWrapper<User>().eq(User::getUsername, username));
@@ -355,6 +372,15 @@ public class UserServiceImpl implements UserService {
         if (roleId == null) {
             throw new IllegalArgumentException("角色不存在：" + target);
         }
+        if (INIT_ONLY_ROLE.equals(target)) {
+            throw new IllegalArgumentException("不能把账号改成超级管理员，它只能由系统初始化创建");
+        }
+        // 已经是该角色的（比如只改部门），不再重复占名额
+        if (LIMITED_ROLES.contains(target) && !currentRoles.contains(target)
+                && userMapper.countByRole(target) >= ROLE_ACCOUNT_LIMIT) {
+            throw new IllegalArgumentException(roleLabelOf(target)
+                    + "最多 " + ROLE_ACCOUNT_LIMIT + " 个账号，已达上限，请先清理或改为其他角色");
+        }
 
         Long targetDept = null;
         if (departmentId != null) {
@@ -427,6 +453,12 @@ public class UserServiceImpl implements UserService {
         }
         Department department = departmentMapper.selectById(departmentId);
         return department == null ? "#" + departmentId : department.getName();
+    }
+
+    /** 角色中文名，提示语里用；查不到退回角色代码 */
+    private String roleLabelOf(String role) {
+        String label = roleMapper.selectLabelByName(role);
+        return label == null || label.isBlank() ? role : label;
     }
 
     /** 16 位随机密码，剔除易混淆字符（0/O/1/l/I），保证满足 8 位+字母数字策略 */

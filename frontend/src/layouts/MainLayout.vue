@@ -126,13 +126,6 @@
           </button>
           <span class="topbar-title">{{ topbarTitle }}</span>
         </div>
-
-        <div class="topbar-right">
-          <span class="model-chip" :title="modelTip">
-            <span class="dot is-brand"></span>
-            bge-m3 · {{ modelLabel }}
-          </span>
-        </div>
       </header>
 
       <main class="main">
@@ -148,13 +141,12 @@ import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { logout as logoutApi } from '../api/auth'
 import { useChatStore } from '../stores/chat'
-import request from '../utils/request'
 import { changePassword } from '../api/user'
 import { ElMessage, ElNotification } from 'element-plus'
 
 /** 页面标题：只有问答页会被后台完成提醒改写，其余页面保持默认 */
-const BASE_TITLE = '校园知问 · 咸阳师范学院智能问答'
-import { EditPen, ArrowRight, Guide, Collection, Folder, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding, User, Key, Connection } from '@element-plus/icons-vue'
+const BASE_TITLE = '校园知问'
+import { EditPen, ArrowRight, Guide, Collection, Folder, Share, DataAnalysis, TrendCharts, Tickets, Monitor, Comment, Fold, Expand, MoreFilled, ChatLineSquare, OfficeBuilding, User, Key, Connection } from '@element-plus/icons-vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -168,28 +160,6 @@ const mobileOpen = ref(false)
 let mqCompact = null
 let mqNarrow = null
 
-/**
- * 顶栏显示的对话模型。以前是写死的 "qwen2.5"，换模型后忘了改，
- * 界面上标的和实际跑的就不是一个东西了（手册里专门记过这个坑）。
- * 现在从后端读，读不到再退回一个中性文案，宁可模糊也别写错。
- */
-const modelLabel = ref('本地模型')
-const modelTip = ref('对话模型与向量模型都跑在本机')
-
-// 档位文案：顶栏把当前默认档位也露出来，省得"以为在思考其实没开"
-const THINK_LABEL = { off: '不思考', low: '轻度思考', medium: '中度思考', high: '深度思考' }
-
-onMounted(async () => {
-  try {
-    const res = await request.get('/chat/model-info')
-    if (res?.data?.chatModel) modelLabel.value = res.data.chatModel
-    const level = res?.data?.thinkLevel
-    if (level) modelTip.value = `${res.data.chatModel} · 默认${THINK_LABEL[level] || level}`
-  } catch (e) {
-    // 顶栏只是展示，取不到就算了，不影响任何功能
-  }
-})
-
 // 窄屏用抽屉；桌面端折叠即整条收起，把宽度让给对话
 /**
  * 侧栏是否折叠。isCollapse 是唯一的用户可控状态——
@@ -200,18 +170,27 @@ onMounted(async () => {
 const collapsed = computed(() => !isNarrow.value && isCollapse.value)
 
 const toolNav = computed(() => {
-  const base = [
-    { path: '/navigation', label: '办事导航', icon: Guide },
-    { path: '/memory', label: '我的记忆', icon: Collection },
-    { path: '/feedback', label: '意见反馈', icon: Comment }
-  ]
-  // 菜单按权限点渲染，而不是按角色名：权限配置页把某项授给谁，谁的菜单就出现
-  // 对应入口。同一角色的人可以因为账号级授权看到不同菜单（这是本功能的意义）。
+  // 菜单按权限点渲染，而不是按角色名：权限配置页把某项授给谁，谁的菜单就出现。
+  // 每个入口都要和自己接口上的权限点对上，否则点进去就是一条「没有权限」的红字。
+  const base = []
+  if (userStore.hasAny('nav:view', 'nav:manage')) {
+    base.push({ path: '/navigation', label: '办事导航', icon: Guide })
+  }
+  if (userStore.has('memory:view')) {
+    base.push({ path: '/memory', label: '我的记忆', icon: Collection })
+  }
+  // 意见反馈页的列表接口对全体登录用户开放，提交按钮再按 feedback:submit 单独显示
+  base.push({ path: '/feedback', label: '意见反馈', icon: Comment })
   if (userStore.has('pending:answer')) {
     base.push({ path: '/pending', label: '部门答疑', icon: ChatLineSquare })
   }
-  if (userStore.has('knowledge:view')) {
+  // 知识库页承载上传/审核/删除/运维，任一权限都要能看到入口
+  if (userStore.hasAny('knowledge:view', 'knowledge:upload', 'knowledge:review', 'knowledge:delete',
+    'knowledge:reindex', 'knowledge:summary', 'knowledge:cache', 'knowledge:trace')) {
     base.push({ path: '/knowledge', label: '知识库管理', icon: Folder })
+  }
+  if (userStore.hasAny('knowledge:view', 'knowledge:reindex')) {
+    base.push({ path: '/graph', label: '知识图谱', icon: Share })
   }
   if (userStore.has('stats:view')) {
     base.push({ path: '/statistics', label: '数据统计', icon: DataAnalysis })
@@ -228,13 +207,13 @@ const toolNav = computed(() => {
   if (userStore.has('integration:manage')) {
     base.push({ path: '/integration', label: '数据库接入', icon: Connection })
   }
-  if (userStore.has('dept:manage')) {
+  if (userStore.hasAny('dept:view', 'dept:member', 'dept:manage')) {
     base.push({ path: '/departments', label: '部门管理', icon: OfficeBuilding })
   }
-  if (userStore.has('user:manage')) {
+  if (userStore.hasAny('user:view', 'user:manage', 'user:reset-password')) {
     base.push({ path: '/users', label: '用户管理', icon: User })
   }
-  if (userStore.has('permission:manage')) {
+  if (userStore.hasAny('permission:manage', 'permission:assign', 'role:manage')) {
     base.push({ path: '/permissions', label: '权限配置', icon: Key })
   }
   return base
@@ -424,7 +403,7 @@ async function submitPassword() {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  background: #f2eee5;
+  background: #f8f6f1;
   border-right: 1px solid var(--line);
   transition: width 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
   overflow: hidden;
@@ -438,11 +417,11 @@ async function submitPassword() {
 }
 
 .rail-head {
-  height: 58px;
-  flex: 0 0 58px;
+  height: 64px;
+  flex: 0 0 64px;
   display: flex;
   align-items: center;
-  padding: 0 18px;
+  padding: 0 20px;
 }
 
 .brand {
@@ -452,16 +431,16 @@ async function submitPassword() {
 }
 
 .seal {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   background: var(--brand-deep);
   color: #eaf3ef;
   font-family: var(--font-display);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 500;
 }
 
 .brand-text {
@@ -473,38 +452,41 @@ async function submitPassword() {
 
 .brand-text strong {
   font-family: var(--font-display);
-  font-size: 14.5px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
   color: var(--ink);
-  letter-spacing: 0.03em;
 }
 
 .brand-text span {
-  font-size: 10.5px;
+  font-size: 12.5px;
   color: var(--ink-3);
 }
 
+/* 「新对话」是这一屏唯一的主行动：实色，不描边 */
 .new-chat {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
-  height: 38px;
-  margin: 4px 14px 10px;
+  height: 40px;
+  margin: 6px 16px 12px;
   padding: 0 14px;
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  color: var(--ink);
+  background: var(--brand);
+  border: 1px solid var(--brand);
+  border-radius: var(--r-btn);
+  color: #f4faf7;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+  transition: transform var(--dur) var(--ease), background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
 }
 
 .new-chat:hover {
-  border-color: #b9d2c9;
-  box-shadow: 0 6px 16px -12px rgba(23, 32, 29, 0.6);
+  background: var(--brand-deep);
+  border-color: var(--brand-deep);
+  transform: translateY(-1px);
 }
 
 .new-chat:active {
@@ -523,11 +505,10 @@ async function submitPassword() {
 }
 
 .section-label {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: #a29b8c;
+  font-family: var(--font-sans);
+  font-size: var(--t-label);
+  font-weight: 500;
+  color: var(--ink-3);
   padding: 10px 8px 6px;
 }
 
@@ -538,8 +519,8 @@ async function submitPassword() {
 }
 
 .group-label {
-  font-size: 10.5px;
-  color: #b0a998;
+  font-size: 12.5px;
+  color: var(--ink-3);
   padding: 8px 8px 3px;
 }
 
@@ -548,29 +529,28 @@ async function submitPassword() {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 34px;
-  padding: 0 9px;
+  height: 36px;
+  padding: 0 10px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-2);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .chat-item:hover {
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.8);
   color: var(--ink);
 }
 
 .chat-item.is-active {
-  background: var(--surface);
+  background: var(--brand-soft);
   color: var(--brand-deep);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgba(23, 32, 29, 0.05);
 }
 
 .chat-item-icon {
@@ -602,17 +582,18 @@ async function submitPassword() {
 
 .rail-empty {
   padding: 6px 9px 10px;
-  font-size: 12px;
-  color: #a29b8c;
+  font-size: 13px;
+  color: var(--ink-3);
 }
 
 .rail-more {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 7px 9px;
-  font-size: 11.5px;
-  color: #8d8676;
+  padding: 8px 9px;
+  font-size: 13px;
+  color: var(--ink-3);
+  transition: color var(--dur) var(--ease);
 }
 
 .rail-more:hover {
@@ -629,21 +610,21 @@ async function submitPassword() {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 32px;
-  padding: 0 9px;
-  border-radius: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
   color: var(--ink-2);
-  font-size: 12.5px;
-  transition: background 0.14s ease, color 0.14s ease;
+  font-size: 13px;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
 .tool-item:hover {
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.8);
   color: var(--ink);
 }
 
 .tool-item.is-active {
-  background: rgba(255, 255, 255, 0.9);
+  background: var(--brand-soft);
   color: var(--brand-deep);
   font-weight: 500;
 }
@@ -657,28 +638,28 @@ async function submitPassword() {
 .user {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
-  border-radius: 10px;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: var(--r-sm);
   cursor: pointer;
-  transition: background 0.14s ease;
+  transition: background-color var(--dur) var(--ease);
 }
 
 .user:hover {
-  background: rgba(255, 255, 255, 0.75);
+  background: rgba(255, 255, 255, 0.8);
 }
 
 .avatar {
-  width: 26px;
-  height: 26px;
-  flex: 0 0 26px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   display: grid;
   place-items: center;
   border-radius: 50%;
   background: var(--brand-soft);
   color: var(--brand-deep);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .user-text {
@@ -686,11 +667,11 @@ async function submitPassword() {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .user-text strong {
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--ink);
   overflow: hidden;
@@ -699,7 +680,7 @@ async function submitPassword() {
 }
 
 .user-text span {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -707,7 +688,7 @@ async function submitPassword() {
 }
 
 .user-caret {
-  color: #b0a998;
+  color: var(--ink-3);
 }
 
 /* ---- 主区 ---- */
@@ -719,13 +700,14 @@ async function submitPassword() {
 }
 
 .topbar {
-  height: 56px;
-  flex: 0 0 56px;
+  height: 60px;
+  flex: 0 0 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 22px 0 14px;
-  background: transparent;
+  padding: 0 28px 0 16px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
 }
 
 .topbar-left {
@@ -736,16 +718,17 @@ async function submitPassword() {
 }
 
 .icon-btn {
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   display: grid;
   place-items: center;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--ink-3);
   cursor: pointer;
-  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
 }
 
 .icon-btn:hover {
@@ -760,46 +743,19 @@ async function submitPassword() {
 }
 
 .topbar-title {
-  font-size: 13px;
-  color: var(--ink-3);
+  font-size: 14px;
+  color: var(--ink-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 46vw;
 }
 
-.topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.model-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 99px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.6);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.03em;
-  color: #8d8676;
-}
-
 .main {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 24px 20px;
-}
-
-@media (max-width: 1180px) {
-  .model-chip {
-    display: none;
-  }
+  padding: 0 28px 24px;
 }
 
 /* 窄屏：抽屉 */
@@ -833,11 +789,11 @@ async function submitPassword() {
   }
 
   .main {
-    padding: 0 12px 12px;
+    padding: 0 16px 16px;
   }
 
   .topbar {
-    padding: 0 12px 0 8px;
+    padding: 0 16px 0 10px;
   }
 
   .topbar-title {

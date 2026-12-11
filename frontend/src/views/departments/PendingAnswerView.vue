@@ -89,7 +89,6 @@ onMounted(fetchList)
     <div class="page-head">
       <div>
         <h2 class="head-title">部门答疑</h2>
-        <p class="head-sub">学生没得到答案的问题，由各部门认领回答</p>
       </div>
       <el-radio-group :model-value="statusFilter" @update:model-value="switchStatus">
         <el-radio-button :value="0">待解答</el-radio-button>

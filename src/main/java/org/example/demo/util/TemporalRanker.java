@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -477,39 +478,73 @@ public final class TemporalRanker {
         }
 
         /**
-         * 只留下发布年份最新的那一版；同一篇通知的多个分块都保留。
+         * 只留下发布年份最新的那一版；同一篇文档的多个分块都保留。
          * <p>
-         * 保留多块而不是只留一块，是因为分块谁最相关要等重排才知道，
-         * 提前压成一块等于替重排做了决定，常常选中不含答案的段落。
+         * 关键约束：折叠的对象是「不同文档的历年版本」，不是「同一文档的不同章节」。
+         * 同一 {@code documentId} 的多个块是同一篇文档被切成多段（一个人一段、一章一节），
+         * 它们本就该一起留下——问「现任校长是谁」时，含校长的那段和含副校长的几段同属
+         * 《现任领导》，若按块数上限只留 2 段，含答案的那段就被当「旧版本」淘汰了。
+         * 所以这里先按 documentId 归组：一个文档是一个「版本」，整组进留；
+         * {@code MAX_BLOCKS_PER_FAMILY} 只用于限制历年版本之间保留几个最新版本。
          */
         List<RetrievedChunk> survivors(ToDoubleFunction<RetrievedChunk> scoreOf) {
-            Integer newest = null;
+            // 按 documentId 分组（取不到 id 的块各自成组），组内是该文档命中的全部块
+            Map<Long, List<RetrievedChunk>> byDoc = new LinkedHashMap<>();
             for (RetrievedChunk chunk : members) {
-                Integer year = metas.get(chunk).year();
-                if (year != null && (newest == null || year > newest)) {
-                    newest = year;
+                Long docId = chunk.getDocumentId() != null ? chunk.getDocumentId() : -chunk.getChunkId();
+                byDoc.computeIfAbsent(docId, k -> new ArrayList<>()).add(chunk);
+            }
+
+            // 每个文档取组内最新年份（年份可能逐块不同，取最大代表这份文档的版本年份）
+            Integer newest = null;
+            Map<Long, Integer> docYear = new LinkedHashMap<>();
+            for (Map.Entry<Long, List<RetrievedChunk>> entry : byDoc.entrySet()) {
+                Integer docNewest = null;
+                for (RetrievedChunk chunk : entry.getValue()) {
+                    Integer year = metas.get(chunk).year();
+                    if (year != null && (docNewest == null || year > docNewest)) {
+                        docNewest = year;
+                    }
+                }
+                docYear.put(entry.getKey(), docNewest);
+                if (docNewest != null && (newest == null || docNewest > newest)) {
+                    newest = docNewest;
                 }
             }
+
             if (newest == null) {
                 // 全族都解析不出年份，判断不出新旧，不能按年份淘汰。
                 // 但「同标题」不等于「同版本」：教务处同一份《学籍管理规定》常被多个栏目各挂一次，
                 // 抓取后就是 4 个文件名只差文章 id 的副本，标题和正文里都没有年份。
                 // 若整族放行，topK 会被同一份文件的副本占满（实测「转专业」5 条里 4 条是同一份规定），
-                // 别的文档连进上下文的机会都没有。成员已按排序分降序，取前几块即当前排序下的最优选择。
-                return members.size() > MAX_BLOCKS_PER_FAMILY
-                        ? new ArrayList<>(members.subList(0, MAX_BLOCKS_PER_FAMILY))
-                        : members;
+                // 别的文档连进上下文的机会都没有。按文档（版本）限数：成员已按排序分降序，
+                // 取分数最高的若干个文档，每个文档自身的全部块都保留。
+                List<RetrievedChunk> kept = new ArrayList<>();
+                int docsKept = 0;
+                for (List<RetrievedChunk> group : byDoc.values()) {
+                    if (docsKept >= MAX_BLOCKS_PER_FAMILY) {
+                        break;
+                    }
+                    kept.addAll(group);
+                    docsKept++;
+                }
+                return kept.isEmpty() ? members : kept;
             }
+
+            // 只保留「年份等于最新」的那个（或那几个）文档版本，且保留其全部块；
+            // 版本数同样受 MAX_BLOCKS_PER_FAMILY 限制（防止多年份并列时全留）。
             List<RetrievedChunk> kept = new ArrayList<>();
-            for (RetrievedChunk chunk : members) {
-                if (kept.size() >= MAX_BLOCKS_PER_FAMILY) {
+            int versionsKept = 0;
+            for (Map.Entry<Long, List<RetrievedChunk>> entry : byDoc.entrySet()) {
+                if (versionsKept >= MAX_BLOCKS_PER_FAMILY) {
                     break;
                 }
-                Integer year = metas.get(chunk).year();
+                Integer year = docYear.get(entry.getKey());
                 // 族内已经能确定最新年份时，解析不出年份的版本一并淘汰：
                 // 老通知常是转发件、标题里没有年份，留着重排会把它当成现行版本。
                 if (year != null && year.equals(newest)) {
-                    kept.add(chunk);
+                    kept.addAll(entry.getValue());
+                    versionsKept++;
                 }
             }
             return kept.isEmpty() ? members : kept;

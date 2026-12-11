@@ -14,10 +14,12 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 权限配置（仅超级管理员，或被单独授予 permission:manage 的账号）。
+ * 权限配置（仅超级管理员，或被单独授予 permission:manage / permission:assign 的账号）。
  * <p>
- * 三类操作对应页面三个标签页：
- * ① 权限点目录（只读）② 角色权限预设（可改、可恢复默认）③ 账号级授予/收回。
+ * 三类操作对应页面三个标签页，权限点也拆开：
+ * ① 权限点目录（只读，任一权限即可读）
+ * ② 角色权限矩阵（permission:manage）
+ * ③ 账号级授予/收回（permission:assign）
  */
 @RestController
 @RequestMapping("/api/admin/permissions")

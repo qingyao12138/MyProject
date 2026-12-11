@@ -7,22 +7,6 @@ import { getMyAnswerFeedback } from '../api/feedback'
 // 表现就是「明明刚说过，它却完全不记得」。
 const SESSION_KEY = 'rag.currentSessionId'
 
-// 思考档位：off / low / medium / high。跟着人走而不是跟着会话走，
-// 换会话时不用重新选一次
-const THINK_KEY = 'rag.thinkLevel'
-
-function readStoredThink() {
-  try {
-    const saved = localStorage.getItem(THINK_KEY)
-    // 首次进来默认"关"：RAG 答案由检索资料约束，长思考只增加等待（测评 QUA-01
-    // 实测平均 65s）。与服务端 rag.model.think-level 保持一致，避免界面显示
-    // "关"而实际跑"低"。需要深度推理时用户可以手动切换。
-    return ['off', 'low', 'medium', 'high'].includes(saved) ? saved : 'off'
-  } catch {
-    return 'off'
-  }
-}
-
 function readStoredSession() {
   try {
     return localStorage.getItem(SESSION_KEY) || null
@@ -64,7 +48,7 @@ export const useChatStore = defineStore('chat', () => {
    * 思考档位（本轮生效）。空值/off 表示不思考。
    * 默认 off：本地 9B 开思考后首字要等 20~30 秒，多数提问用不上。
    */
-  const thinkLevel = ref(readStoredThink())
+  const thinkLevel = ref('off')
 
   /**
    * 切换档位并落本地。不用 watch 跟副作用：
@@ -72,13 +56,7 @@ export const useChatStore = defineStore('chat', () => {
    * （切换后马上刷新就丢），写成显式方法最不容易出问题。
    */
   function setThinkLevel(value) {
-    const next = ['off', 'low', 'medium', 'high'].includes(value) ? value : 'off'
-    thinkLevel.value = next
-    try {
-      localStorage.setItem(THINK_KEY, next)
-    } catch {
-      // 隐私模式下写不进去，忽略即可，仅影响下次打开时的默认值
-    }
+    thinkLevel.value = ['off', 'low', 'medium', 'high'].includes(value) ? value : 'off'
   }
 
   /**
@@ -287,7 +265,9 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** 问答：先插入占位消息，随 SSE 增量填充 */
-  async function send(question, filters, replaceHistoryId) {
+  async function send(question, filters, replaceHistoryId, thinkOverride) {
+    // 档位可以由调用方指定（同一会话追问时自动升档），否则用全局设置
+    const level = thinkOverride || thinkLevel.value
     // 只拦「当前视图」的并发：别的会话在后台生成不碍着这里发新消息
     if (entryOfView()) return
     const text = String(question || '').trim()
@@ -307,7 +287,7 @@ export const useChatStore = defineStore('chat', () => {
       sources: [],
       streaming: true,
       filterDesc,
-      thinkLevel: thinkLevel.value,
+      thinkLevel: level,
       // 思考过程面板：一有思考增量就自动展开，出答案后保持展开（用户能直接看到推理），
       // 想看正文了再点标题收起
       thinkOpen: true
@@ -335,7 +315,7 @@ export const useChatStore = defineStore('chat', () => {
       // 本轮档位跟着请求走：切了开关立刻生效，不用刷页面。
       // 必须原样传（包括 'off'）——传 null 等于"没指定"，后端会回落到配置的 low，
       // 界面上选了"关"却在思考，是最容易踩的一个坑
-      thinkLevel: thinkLevel.value,
+      thinkLevel: level,
       onMeta: (meta) => {
         // 新会话第一次拿到后端分配的真实 id：把 entry 从 tmp key 迁移过去，
         // 侧栏乐观项、切回恢复都以真实 id 为准
@@ -348,7 +328,7 @@ export const useChatStore = defineStore('chat', () => {
         aiMessage.sources = meta.sources || []
         aiMessage.refused = !!meta.refused
         // 记下这轮用的档位，气泡上可以标「思考中」「深度推理」之类的来源
-        aiMessage.thinkLevel = thinkLevel.value
+        aiMessage.thinkLevel = level
         // 意图与导航条目在生成前就确定了：办事类问题不经过模型，直接返回结构化步骤
         aiMessage.intent = meta.intent
         aiMessage.navigation = meta.navigation || null

@@ -78,6 +78,19 @@ public class PermissionServiceImpl implements PermissionService {
                 "pending:answer"));
         PRESET.put("AUDITOR", union(base,
                 "stats:view", "feedback:view", "log:view", "system:view"));
+        // v24 管理员分工：学校管理员管内容与业务，系统管理员管账号与系统运行。
+        // 两者权限互补、互不越界；ADMIN 仍是全量兜底，不参与日常分工。
+        PRESET.put("SCHOOL_ADMIN", union(base,
+                "knowledge:view", "knowledge:upload", "knowledge:review", "knowledge:delete",
+                "knowledge:reindex", "knowledge:summary", "knowledge:cache",
+                "pending:answer", "stats:view", "feedback:view", "feedback:handle",
+                "nav:manage", "dept:view", "dept:member", "user:view"));
+        PRESET.put("SYSTEM_ADMIN", union(base,
+                "knowledge:view", "knowledge:trace",
+                "log:view", "system:view", "integration:manage",
+                "user:view", "user:manage", "user:reset-password",
+                "role:manage", "permission:manage", "permission:assign",
+                "dept:manage"));
         // ADMIN 由 allCodes() 动态给出全量，不走这个集合
     }
 

@@ -18,6 +18,7 @@ Java 侧通过 HTTP 调用，返回每个候选段落与问题的相关度分数
 """
 import os
 import time
+import threading
 
 import numpy as np
 import onnxruntime as ort
@@ -47,6 +48,14 @@ THREADS = int(os.environ.get(
 # 常常是套话式的总述句，真正含日期/金额的那句被裁在窗外——
 # 对比之下整块正文才能让模型看到「这句在讲什么、后面跟的是什么」。
 TRIM = int(os.environ.get("RERANK_TRIM", "0"))
+
+# 同时进 ONNX 的请求数上限。
+# session 的 intra-op 线程池是进程内共享的：8 个请求各要 12 线程时不会真开 96 个，
+# 而是排在同一条队列上互相拖慢，单次从 1.2s 涨到 6~10s，客户端就判超时降级了。
+# 压在 4 路以内，让每个请求都能用满线程，整体吞吐反而更稳。
+# 客户端（RerankClient）另有 4 路并发限制，这里是服务端兜底。
+MAX_CONCURRENT = int(os.environ.get("RERANK_MAX_CONCURRENCY", "4"))
+SEMAPHORE = threading.Semaphore(MAX_CONCURRENT)
 
 
 def load():
@@ -146,10 +155,13 @@ def rerank(request: RerankRequest):
     if not documents:
         return {"results": [], "cost_ms": 0}
 
-    scores = []
-    for begin in range(0, len(documents), BATCH_SIZE):
-        batch = documents[begin:begin + BATCH_SIZE]
-        scores.extend(score_batch(request.query, batch).tolist())
+    wait_start = time.perf_counter()
+    with SEMAPHORE:
+        wait_ms = round((time.perf_counter() - wait_start) * 1000)
+        scores = []
+        for begin in range(0, len(documents), BATCH_SIZE):
+            batch = documents[begin:begin + BATCH_SIZE]
+            scores.extend(score_batch(request.query, batch).tolist())
 
     ranked = sorted(
         ({"index": index, "score": round(float(score), 6)} for index, score in enumerate(scores)),
@@ -159,7 +171,8 @@ def rerank(request: RerankRequest):
     if request.top_n:
         ranked = ranked[:request.top_n]
 
-    return {"results": ranked, "cost_ms": round((time.perf_counter() - start) * 1000)}
+    return {"results": ranked, "cost_ms": round((time.perf_counter() - start) * 1000),
+            "wait_ms": wait_ms}
 
 
 @app.get("/health")

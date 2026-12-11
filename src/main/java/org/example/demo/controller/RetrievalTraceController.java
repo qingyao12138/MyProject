@@ -25,7 +25,8 @@ import java.util.Objects;
  * 只做诊断，不参与线上链路：直接调用 {@link RetrievalService}，
  * 不走意图识别、查询改写和历史拼装，这样看到的才是检索本身的损失。
  * <p>
- * 挂在 /api/knowledge 下是为了复用已有的 ADMIN 权限，避免新增一条对外暴露的调试入口。
+ * 挂在 /api/knowledge 下，权限点用 knowledge:trace（默认只授给 ADMIN），
+ * 避免新增一条对普通用户开放的调试入口。
  */
 @RestController
 @RequestMapping("/api/knowledge")

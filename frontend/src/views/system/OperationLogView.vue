@@ -3,7 +3,6 @@
     <header class="page-head">
       <div>
         <h2 class="head-title">操作日志</h2>
-        <p class="head-sub">敏感操作的追溯记录</p>
       </div>
     </header>
 

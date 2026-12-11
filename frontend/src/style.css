@@ -5,15 +5,15 @@
    ========================================================================== */
 
 :root {
-  /* 纸与墨 */
-  --paper: #f7f4ee;
-  --paper-2: #fbf9f4;
+  /* 纸与墨：不是纯白，带一点暖与颗粒 */
+  --paper: #f8f8f7;
+  --paper-2: #fbfbfa;
   --surface: #ffffff;
   --ink: #17201d;
   --ink-2: #46534d;
-  --ink-3: #85908a;
-  --line: #e7e1d5;
-  --line-strong: #d5ccb9;
+  --ink-3: #6f7a74;
+  --line: #e6e4df;
+  --line-strong: #d6d3cb;
 
   /* 主色：青墨绿 */
   --brand: #1a6b5c;
@@ -41,9 +41,35 @@
   /* 形状与投影 */
   --r-sm: 8px;
   --r-md: 12px;
-  --r-lg: 16px;
+  --r-lg: 14px;
+  --r-btn: 8px;
   --shadow-1: 0 1px 2px rgba(23, 32, 29, 0.04);
-  --shadow-2: 0 10px 30px -12px rgba(23, 32, 29, 0.18);
+  --shadow-2: 0 16px 40px -24px rgba(23, 32, 29, 0.35);
+
+  /* 节奏：4 / 8 栅格，所有内外边距只用这几档 */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* 字阶：正文 15，说明 14，标签 13；再小只用于角标 */
+  --t-label: 13px;
+  --t-small: 14px;
+  --t-body: 15px;
+  --t-lead: 18px;
+  --t-h3: 22px;
+  --t-h2: 28px;
+
+  /* 动效：一个缓动、一个时长，全站复用 */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 160ms;
+
+  /* 纸面颗粒：细密噪声，铺在浅色底上，避免"纯白屏幕"的塑料感 */
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
 
   /* ---- Element Plus 变量覆盖 ---- */
   --el-color-primary: var(--brand);
@@ -78,7 +104,7 @@
   --el-bg-color-page: var(--paper);
   --el-bg-color-overlay: var(--surface);
 
-  --el-border-radius-base: 10px;
+  --el-border-radius-base: 8px;
   --el-border-radius-small: 8px;
   --el-font-family: var(--font-sans);
   --el-font-size-base: 14px;
@@ -99,12 +125,29 @@ body,
 
 body {
   font-family: var(--font-sans);
-  font-size: 14px;
-  line-height: 1.65;
+  font-size: var(--t-body);
+  line-height: 1.7;
   color: var(--ink-2);
   background: var(--paper);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/**
+ * 全站纸面颗粒：固定覆盖、不参与交互。
+ * 用 multiply 只压暗极小一部分，浅色底上约 4% 的颗粒，
+ * 让"白"有纸的质感而不是纯白屏幕的塑料感。
+ */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background-image: var(--noise);
+  background-size: 120px 120px;
+  opacity: 0.055;
+  mix-blend-mode: multiply;
 }
 
 h1,
@@ -113,9 +156,17 @@ h3,
 h4 {
   font-family: var(--font-display);
   color: var(--ink);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  /* 标题只用一个字重：400/500；衬线体本身已有分量，再加粗会显得吵 */
+  font-weight: 500;
+  letter-spacing: -0.015em;
   line-height: 1.35;
+}
+
+/* 键盘焦点：全站统一一个环，永不移除 */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 a {
@@ -152,39 +203,42 @@ a {
    ========================================================================== */
 
 .page {
-  max-width: 1080px;
-  margin: 0 auto;
+  /* 不设最大宽度：原来固定 1080px 居中，宽屏下两侧留一大片空白，
+     表格类页面（文档列表、部门、操作日志）也因此被挤得需要横向滚动。
+     这里铺满主区，正文用各行自己的 max-width 控制可读性。 */
+  max-width: none;
+  margin: 0;
   padding-top: 14px;
-  animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .page-head {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 24px;
-  padding-bottom: 18px;
-  margin-bottom: 24px;
-  border-bottom: 1px solid var(--line);
+  gap: var(--s-5);
+  padding-bottom: var(--s-2);
+  margin-bottom: var(--s-5);
 }
 
 .head-title {
-  font-size: 26px;
-  font-weight: 600;
+  font-size: var(--t-h2);
+  font-weight: 500;
 }
 
 .head-sub {
   margin-top: 6px;
-  font-size: 13px;
-  color: var(--ink-3);
+  font-size: var(--t-small);
+  line-height: 1.6;
+  color: var(--ink-2);
   max-width: 56ch;
 }
 
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
+  border-radius: var(--r-md);
+  /* 平铺纸面：靠发丝线分层，不靠投影堆厚度 */
   overflow: hidden;
 }
 
@@ -192,15 +246,15 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px 22px;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
   border-bottom: 1px solid var(--line);
 }
 
 .panel-title {
   font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 500;
   color: var(--ink);
   display: flex;
   align-items: baseline;
@@ -209,14 +263,13 @@ a {
 
 .panel-title small {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: var(--t-label);
   font-weight: 400;
-  letter-spacing: 0.02em;
   color: var(--ink-3);
 }
 
 .panel-body {
-  padding: 22px;
+  padding: var(--s-5);
 }
 
 .panel-actions {
@@ -231,15 +284,15 @@ a {
 
 /* 正文下方的补充说明：比正文小一档、灰一档，不抢主信息 */
 .note {
-  font-size: 13px;
+  font-size: var(--t-small);
   line-height: 1.75;
   color: var(--ink-3);
 }
 
 .mono {
   font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: 0.02em;
+  font-size: var(--t-label);
+  letter-spacing: 0.01em;
 }
 
 /* 状态小圆点 */
@@ -262,12 +315,12 @@ a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 24px;
-  padding: 0 9px;
+  height: 26px;
+  padding: 0 10px;
   border: 1px solid var(--line);
   border-radius: 99px;
   background: var(--paper-2);
-  font-size: 12px;
+  font-size: var(--t-label);
   color: var(--ink-2);
   white-space: nowrap;
 }
@@ -282,7 +335,18 @@ a {
   padding: 56px 20px;
   text-align: center;
   color: var(--ink-3);
-  font-size: 13px;
+  font-size: var(--t-small);
+}
+
+/* 可点击的卡片：只抬 2px，不倾斜、不放大 */
+.u-lift {
+  transition: transform var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    background-color var(--dur) var(--ease);
+}
+
+.u-lift:hover {
+  transform: translateY(-2px);
+  border-color: var(--line-strong);
 }
 
 /* 入场动效 */
@@ -312,20 +376,23 @@ a {
 
 .el-button {
   font-weight: 500;
-  border-radius: 9px;
-  transition: transform 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+  border-radius: var(--r-btn);
+  transition: transform var(--dur) var(--ease), background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+/* 悬停抬 1px、按下沉 1px：按钮对指针有回应，但幅度克制 */
+.el-button:not(.is-text):not(.is-link):hover {
+  transform: translateY(-1px);
 }
 
 .el-button:not(.is-text):not(.is-link):active {
   transform: translateY(1px);
 }
 
+/* 主按钮只用实色，不加外发光 */
 .el-button--primary {
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 6px 16px -8px rgba(26, 107, 92, 0.6);
-}
-
-.el-button--primary:hover {
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 8px 22px -8px rgba(26, 107, 92, 0.7);
+  box-shadow: none;
 }
 
 .el-input__wrapper,
@@ -352,24 +419,26 @@ a {
 .el-table {
   --el-table-border-color: var(--line);
   --el-table-header-bg-color: var(--paper-2);
-  --el-table-header-text-color: var(--ink-3);
+  --el-table-header-text-color: var(--ink-2);
   --el-table-tr-bg-color: transparent;
   --el-table-row-hover-bg-color: var(--brand-tint);
   background: transparent;
-  font-size: 13.5px;
+  font-size: var(--t-small);
 }
 
+/* 表头是一个普通标签，不做全大写、不拉字距——那是最像模板的一处 */
 .el-table th.el-table__cell {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 12px 0;
+  font-family: var(--font-sans);
+  font-size: var(--t-label);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+  padding: var(--s-3) 0;
 }
 
 .el-table td.el-table__cell {
-  padding: 14px 0;
+  padding: var(--s-3) 0;
 }
 
 .el-table__inner-wrapper::before {
@@ -383,13 +452,14 @@ a {
 .el-tag {
   border-radius: 99px;
   font-weight: 500;
+  font-size: var(--t-label);
   border-width: 1px;
 }
 
 .el-card {
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   border-color: var(--line);
-  box-shadow: var(--shadow-1);
+  box-shadow: none;
 }
 
 .el-card__header {
@@ -398,7 +468,7 @@ a {
 }
 
 .el-dialog {
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   border: 1px solid var(--line);
   padding: 0;
   overflow: hidden;
@@ -456,10 +526,10 @@ a {
 }
 
 .el-descriptions__label {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: var(--t-label);
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--ink-3) !important;
   font-weight: 400 !important;
 }
@@ -477,9 +547,187 @@ a {
   .page-head {
     flex-direction: column;
     align-items: flex-start;
-    gap: 12px;
+    gap: var(--s-3);
   }
   .head-title {
-    font-size: 21px;
+    font-size: 22px;
   }
+}
+
+
+
+/* ==========================================================================
+   下拉菜单统一圆角（头像菜单、思考档位等所有 el-dropdown）
+   弹层挂在 body 下，规则写在全局；默认直角 + 焦点描边看着很糙
+   ========================================================================== */
+
+.el-dropdown__popper.el-popper {
+  min-width: 132px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 18px 44px -28px rgba(16, 35, 30, 0.45);
+}
+
+.el-dropdown__popper .el-dropdown-menu {
+  padding: 0;
+  border-radius: 8px;
+}
+
+.el-dropdown__popper .el-dropdown-menu__item {
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-size: var(--t-small);
+  color: var(--ink);
+  outline: none;
+}
+
+.el-dropdown__popper .el-dropdown-menu__item:not(.is-disabled):hover,
+.el-dropdown__popper .el-dropdown-menu__item:not(.is-disabled):focus {
+  background: var(--brand-tint);
+  color: var(--brand-deep);
+}
+
+/* 「退出登录」这类带分隔线的项：不要那条横线，只留一点间距 */
+.el-dropdown__popper .el-dropdown-menu__item--divided {
+  margin-top: 2px;
+  border-top: none;
+}
+
+.el-dropdown__popper .el-dropdown-menu__item--divided::before {
+  display: none;
+}
+
+
+/* ==========================================================================
+   下拉菜单统一圆角（头像菜单、思考档位等所有 el-dropdown）
+   弹层挂在 body 下，规则写在全局；默认直角 + 焦点描边看着很糙
+   ========================================================================== */
+
+.el-dropdown__popper.el-popper {
+  min-width: 132px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 18px 44px -28px rgba(16, 35, 30, 0.45);
+}
+
+.el-dropdown__popper .el-dropdown-menu {
+  padding: 0;
+  border-radius: 8px;
+}
+
+.el-dropdown__popper .el-dropdown-menu__item {
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-size: var(--t-small);
+  color: var(--ink);
+  outline: none;
+}
+
+.el-dropdown__popper .el-dropdown-menu__item:not(.is-disabled):hover,
+.el-dropdown__popper .el-dropdown-menu__item:not(.is-disabled):focus {
+  background: var(--brand-tint);
+  color: var(--brand-deep);
+}
+
+/* 「退出登录」这类带分隔线的项：不要那条横线，只留一点间距 */
+.el-dropdown__popper .el-dropdown-menu__item--divided {
+  margin-top: 2px;
+  border-top: none;
+}
+
+.el-dropdown__popper .el-dropdown-menu__item--divided::before {
+  display: none;
+}
+
+/* ==========================================================================
+   思考档位下拉（popper-class="think-menu"）
+   弹层挂在 body 下，scoped 样式够不到，统一写在这里
+   ========================================================================== */
+
+.think-menu.el-popper {
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 18px 44px -28px rgba(16, 35, 30, 0.45);
+}
+
+.think-menu .el-dropdown-menu {
+  padding: 0;
+  border-radius: 8px;
+}
+
+.think-menu .el-dropdown-menu__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: var(--t-small);
+  color: var(--ink);
+  outline: none;
+}
+
+.think-menu .el-dropdown-menu__item:not(.is-disabled):hover,
+.think-menu .el-dropdown-menu__item:not(.is-disabled):focus {
+  background: var(--brand-tint);
+  color: var(--brand-deep);
+}
+
+.think-menu .el-dropdown-menu__item .think-opt-time {
+  margin-left: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* ==========================================================================
+   思考档位下拉（popper-class="think-menu"）
+   弹层挂在 body 下，scoped 样式够不到，统一写在这里
+   ========================================================================== */
+
+.think-menu.el-popper {
+  min-width: 196px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 18px 44px -28px rgba(16, 35, 30, 0.45);
+}
+
+.think-menu .el-dropdown-menu {
+  padding: 0;
+  border-radius: 8px;
+}
+
+.think-menu .el-dropdown-menu__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: var(--t-small);
+  color: var(--ink);
+  outline: none;
+}
+
+.think-menu .el-dropdown-menu__item:not(.is-disabled):hover,
+.think-menu .el-dropdown-menu__item:not(.is-disabled):focus {
+  background: var(--brand-tint);
+  color: var(--brand-deep);
+}
+
+.think-menu .el-dropdown-menu__item .think-opt-time {
+  margin-left: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }

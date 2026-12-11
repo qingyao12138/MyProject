@@ -9,6 +9,7 @@ import org.example.demo.entity.Document;
 import org.example.demo.entity.DocumentChunk;
 import org.example.demo.entity.UserMemory;
 import org.example.demo.enums.IntentType;
+import org.example.demo.enums.QueryComplexity;
 import org.example.demo.mapper.ChatHistoryMapper;
 import org.example.demo.mapper.DocumentChunkMapper;
 import org.example.demo.entity.Department;
@@ -16,7 +17,9 @@ import org.example.demo.mapper.DepartmentMapper;
 import org.example.demo.mapper.DocumentMapper;
 import org.example.demo.mapper.PendingQuestionMapper;
 import org.example.demo.service.IntentService;
+import org.example.demo.service.KnowledgeGraphService;
 import org.example.demo.service.MultiIntentService;
+import org.example.demo.service.QueryComplexityService;
 import org.example.demo.service.RagService;
 import org.example.demo.service.RetrievalService;
 import org.example.demo.service.QueryRewriteService;
@@ -27,6 +30,7 @@ import org.example.demo.service.UserMemoryService;
 import org.example.demo.util.CitationVerifier;
 import org.example.demo.util.QueryCache;
 import org.example.demo.util.RetrievalTrace;
+import org.example.demo.util.SemanticAnswerCache;
 import org.example.demo.util.ThinkLevelContext;
 import org.example.demo.vo.ChatVO;
 import org.example.demo.vo.IntentRoute;
@@ -40,6 +44,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.Disposable;
 import org.springframework.stereotype.Service;
@@ -50,10 +55,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -117,12 +124,14 @@ public class RagServiceImpl implements RagService {
     private final RetrievalService retrievalService;
     private final IntentService intentService;
     private final CitationVerifier citationVerifier;
-    private final UserMemoryService userMemoryService;
     private final QueryRewriteService queryRewriteService;
     private final HydeService hydeService;
     private final MultiIntentService multiIntentService;
+    private final QueryComplexityService queryComplexityService;
+    private final KnowledgeGraphService knowledgeGraphService;
     private final ChunkWindowService windowService;
     private final TableQueryService tableQueryService;
+    private final UserMemoryService userMemoryService;
     private final ModelGateway modelGateway;
     private final ChatHistoryMapper chatHistoryMapper;
     private final DocumentMapper documentMapper;
@@ -130,6 +139,8 @@ public class RagServiceImpl implements RagService {
     private final PendingQuestionMapper pendingQuestionMapper;
     private final DepartmentMapper departmentMapper;
     private final QueryCache queryCache;
+    private final SemanticAnswerCache semanticCache;
+    private final EmbeddingModel embeddingModel;
     private final RagProperties ragProperties;
 
     @Override
@@ -149,14 +160,17 @@ public class RagServiceImpl implements RagService {
             return finish(userId, prepared, REFUSAL_ANSWER, false);
         }
 
-        String cached = thinking ? null : lookupAnswer(prepared);
+        // 只在「可缓存的独立问题」上算一次向量：思考模式绕过缓存，追问的 answerCacheKey 为空
+        float[] questionVector = (thinking || prepared.answerCacheKey == null)
+                ? null : embedQuestion(prepared.question);
+        String cached = lookupAnswer(prepared, questionVector);
         if (cached != null) {
             return finish(userId, prepared, cached, true);
         }
 
         String answer = modelGateway.call(prepared.prompt, "回答", thinkLevel);
         if (!thinking) {
-            rememberAnswer(prepared, answer);
+            rememberAnswer(prepared, answer, questionVector);
         }
         return finish(userId, prepared, answer, false);
     }
@@ -195,7 +209,9 @@ public class RagServiceImpl implements RagService {
 
         // 独立问题的答案命中缓存时一次吐完：来源在 meta 阶段已经推过，内容与生成时一致。
         // 开思考时不走缓存，理由同 ask()
-        String cached = thinking ? null : lookupAnswer(prepared);
+        float[] questionVector = (thinking || prepared.answerCacheKey == null)
+                ? null : embedQuestion(prepared.question);
+        String cached = lookupAnswer(prepared, questionVector);
         if (cached != null) {
             listener.onDelta(cached);
             listener.onDone(finish(userId, prepared, cached, true));
@@ -206,6 +222,14 @@ public class RagServiceImpl implements RagService {
         // 保存订阅句柄：用户点「停止生成」断开 SSE 后要 dispose 掉模型流，
         // 否则 9B 模型把答案生成完、半截答案照样落库、还触发记忆抽取，GPU 白烧几十秒
         AtomicReference<Disposable> disposableRef = new AtomicReference<>();
+        // 超时那一刻就要能取消：isCancelled 只在吐字时被检查，
+        // 排队等待和首字前的 prompt 处理阶段收不到信号，注册回调补上这段空白
+        listener.registerCancelHandler(() -> {
+            Disposable d = disposableRef.get();
+            if (d != null && !d.isDisposed()) {
+                d.dispose();
+            }
+        });
         Disposable disposable = modelGateway.stream(prepared.prompt, "流式回答", thinkLevel)
                 .subscribe(
                         response -> {
@@ -246,7 +270,7 @@ public class RagServiceImpl implements RagService {
                                     return;
                                 }
                                 if (!thinking) {
-                                    rememberAnswer(prepared, answer);
+                                    rememberAnswer(prepared, answer, questionVector);
                                 }
                                 listener.onDone(finish(userId, prepared, answer, false));
                             } catch (Exception e) {
@@ -308,11 +332,28 @@ public class RagServiceImpl implements RagService {
         // 追问时把问题并入检索语句，解决「那要带什么材料」这类指代缺失
         String retrievalQuery = buildRetrievalQuery(priorTurns, question);
 
-        // 多意图拆解（一句话问几件事）。放在检索外层算一次，检索与提示词共用同一份：
-        // 拆两遍不但多一次模型调用，还可能拆出不一样的结果，召回和作答就对不上了
-        List<String> subQuestions = multiIntentService.split(question);
+        // 自适应检索：先按问题复杂度决定链路深度。纯规则判定，零模型调用，
+        // 判错也只影响"多花一点还是少花一点算力"，不会改变答案对错
+        QueryComplexity complexity = queryComplexityService.classify(question);
+        log.info("问题复杂度：{}（{} 字）", complexity, question.length());
 
-        RetrievalService.RetrievalResult retrieval = retrieveCached(retrievalQuery, question, priorTurns, mode, filter, subQuestions);
+        // 多意图拆解（一句话问几件事）。放在检索外层算一次，检索与提示词共用同一份：
+        // 拆两遍不但多一次模型调用，还可能拆出不一样的结果，召回和作答就对不上了。
+        // 简单问题直接跳过：短问句基本不可能问了两件事，没必要为它走一遍判定入口
+        List<String> subQuestions = complexity == QueryComplexity.LOW
+                ? List.of()
+                : multiIntentService.split(question);
+
+        RetrievalService.RetrievalResult retrieval = retrieveCached(
+                retrievalQuery, question, priorTurns, mode, filter, subQuestions, complexity);
+
+        // 图谱一跳：问句里点名了实体时，沿关系边取关联事实。
+        // 「计算机学院负责哪些办事事项」这类多跳问题，问句与答案分属两种实体，
+        // 向量检索几乎没有字面重叠，这一路专门补这个短板。取不到就是 null，不影响主链路
+        String graphContext = knowledgeGraphService.contextFor(question);
+        if (graphContext != null) {
+            log.info("知识图谱命中，为本次回答补充一跳关联事实");
+        }
 
         List<SourceVO> sources = buildSources(retrieval.chunks());
 
@@ -328,6 +369,7 @@ public class RagServiceImpl implements RagService {
         String tableResult = tableQueryService.queryForContext(question, sources);
 
         // 拒答判定：召回为空，或「改写换说法都救不回来的低置信」。
+        // 但图谱里若有一跳关联事实，就不能算「没有资料」——那正是多跳问题该由图谱兜住的地方。
         // 重排分（rag.rewrite.min-rerank = 0.25）是全链路唯一被验证有区分度的信号：
         // bge-m3 向量分对任何中文问句都给 0.55~0.78，完全没覆盖的问题也有 0.577，
         // 与正确资料的 0.767 区间重叠，区分不出有没有答案；交叉编码重排在
@@ -335,7 +377,8 @@ public class RagServiceImpl implements RagService {
         // 低置信会先触发改写重检（retrieveCached 内），重检后仍低于阈值 = 知识库确实没有。
         // 之前这里只判 chunks().isEmpty()——10 万分块的库里零召回几乎不可能，
         // 等于没有拒答判定，全靠模型按提示词自觉说「未提及」。
-        boolean refused = retrieval.chunks().isEmpty() || isLowConfidence(retrieval);
+        boolean refused = (retrieval.chunks().isEmpty() || isLowConfidence(retrieval))
+                && graphContext == null;
 
         // 问的是「我」的事、且长期记忆里有据可依时，不该回一句「知识库没有」。
         // 这类问题本来就不在文档里，答案在用户自己身上。
@@ -381,7 +424,8 @@ public class RagServiceImpl implements RagService {
         // 当成今年的照抄出来。
         int[] budgets = budgetsByRank(sources.size());
         String context = sources.isEmpty()
-                ? "（知识库未检索到相关资料）"
+                // 没有文档但有图谱事实时，别放「未检索到相关资料」——那会自相矛盾
+                ? (graphContext == null ? "（知识库未检索到相关资料）" : graphContext)
                 : java.util.stream.IntStream.range(0, sources.size())
                 .mapToObj(index -> {
                     SourceVO source = sources.get(index);
@@ -390,6 +434,11 @@ public class RagServiceImpl implements RagService {
                             + "\n" + truncate(source.getContent(), budgets[index], source.getHitOffset());
                 })
                 .collect(Collectors.joining("\n\n"));
+
+        // 文档与图谱都给到时，图谱事实放前面：模型优先看到结构化关联，再用文档补细节
+        if (graphContext != null && !sources.isEmpty()) {
+            context = graphContext + "\n\n" + context;
+        }
 
         // SQL 算出的聚合结果放最前面：模型优先引用精确数，普通资料段仍可供它组织表述
         if (tableResult != null) {
@@ -423,10 +472,21 @@ public class RagServiceImpl implements RagService {
     private RetrievalService.RetrievalResult retrieveCached(String query, String question,
                                                             List<ChatHistory> priorTurns, String mode,
                                                             RetrievalFilter filter,
-                                                            List<String> subQuestions) {
+                                                            List<String> subQuestions,
+                                                            QueryComplexity complexity) {
+        // 显式 mode 是消融实验：实验要求变量可控，不能被自适应悄悄改掉一条通道
+        boolean experiment = mode != null && !mode.isBlank();
+        // 简单问题走轻链路：只关掉摘要通道这一路，向量与关键词召回、融合、重排全部保留。
+        // 摘要通道是"文档级粗筛"，为的是回答「哪份资料讲这件事」；单点事实问题用块级召回就够，
+        // 少这一路能省一次文档向量检索，还不改变答案边界。复用现有 nosummary 取值，
+        // 不新造一套检索模式
+        String effectiveMode = (experiment || complexity != QueryComplexity.LOW) ? mode : "nosummary";
+
         // HyDE 的两种触发时机：always（每个问题都先写假设答案，用于测上限）
-        // 与 low-confidence（首轮到低置信时才写，见 recheckIfLowConfidence）
-        boolean hydeFirst = "always".equalsIgnoreCase(ragProperties.getHyde().getMode());
+        // 与 low-confidence（首轮到低置信时才写，见 recheckIfLowConfidence）。
+        // 简单问题不做预生成：它多半一次就能命中，先编一段假设答案纯属浪费
+        boolean hydeFirst = "always".equalsIgnoreCase(ragProperties.getHyde().getMode())
+                && (experiment || complexity != QueryComplexity.LOW);
         String hyde = hydeFirst ? hydeService.hypothetical(question, priorTurns) : null;
 
         // 假设答案是模型现编的，两次调用文本不同，缓存没有意义，所以带着它就不进缓存
@@ -434,9 +494,9 @@ public class RagServiceImpl implements RagService {
         // 缓存 key 必须带上过滤指纹：同问句不同过滤条件的结果毫无关系
         String cacheKey = query + filter.cacheKey();
         if (cacheable) {
-            RetrievalService.RetrievalResult hit = queryCache.getRetrieval(mode, cacheKey);
+            RetrievalService.RetrievalResult hit = queryCache.getRetrieval(effectiveMode, cacheKey);
             if (hit != null) {
-                log.info("检索命中缓存（{} 字问句），跳过召回与重排", query.length());
+                log.info("检索命中缓存（{} 字问句，{}），跳过召回与重排", query.length(), effectiveMode);
                 // 耗时记 0：这一轮确实没有发生检索，报真实值比报上次的数字更有用
                 return new RetrievalService.RetrievalResult(copyChunks(hit), 0L, hit.vectorHits(),
                         hit.keywordHits(), hit.summaryHits(), hit.topVectorScore(), hit.topCoverage(),
@@ -455,14 +515,14 @@ public class RagServiceImpl implements RagService {
         }
 
         RetrievalService.RetrievalResult retrieval = retrievalService.retrieve(
-                recallQueries, mode, filter, hyde);
+                recallQueries, effectiveMode, filter, hyde);
 
         // 首轮置信度不足时改写重检：这一步只在本来就要拒答时发生，正常提问零额外延迟
-        retrieval = recheckIfLowConfidence(retrieval, question, priorTurns, mode, filter, hydeFirst);
+        retrieval = recheckIfLowConfidence(retrieval, question, priorTurns, effectiveMode, filter, hydeFirst);
 
         if (cacheable) {
             // 缓存的是重检之后的结果：缓存的目的就是省掉这一整条链路，包括那次改写
-            queryCache.putRetrieval(mode, cacheKey, retrieval,
+            queryCache.putRetrieval(effectiveMode, cacheKey, retrieval,
                     ragProperties.getCache().getRetrievalTtlSeconds());
         }
         return retrieval;
@@ -494,18 +554,21 @@ public class RagServiceImpl implements RagService {
         return question;
     }
 
-    private String lookupAnswer(Prepared prepared) {
+    private String lookupAnswer(Prepared prepared, float[] questionVector) {
         if (prepared.answerCacheKey == null) {
             return null;
         }
         String cached = queryCache.getAnswer(prepared.retrievalMode, prepared.answerCacheKey);
         if (cached != null) {
             log.info("答案命中缓存，跳过模型生成：{}", abbreviate(prepared.question));
+            return cached;
         }
-        return cached;
+        // 精确命中失败后再走语义：字面不同、意思相同的问题共用一份答案。
+        // 要求来源文档完全一致，避免答案里的 [1][2] 指到别的文档上。
+        return semanticCache.lookup(prepared.retrievalMode, questionVector, documentIdsOf(prepared));
     }
 
-    private void rememberAnswer(Prepared prepared, String answer) {
+    private void rememberAnswer(Prepared prepared, String answer, float[] questionVector) {
         // 模型自己说「资料不足」的回答不进缓存：换一种问法可能就答得出来，
         // 让它留在缓存里会把一次临时的检索失利固化下来
         if (prepared.answerCacheKey == null || looksRefused(answer)) {
@@ -521,6 +584,37 @@ public class RagServiceImpl implements RagService {
         }
         queryCache.putAnswer(prepared.retrievalMode, prepared.answerCacheKey, answer,
                 ragProperties.getCache().getAnswerTtlSeconds());
+        semanticCache.put(prepared.retrievalMode, prepared.question, questionVector, answer,
+                documentIdsOf(prepared));
+    }
+
+    /**
+     * 给语义缓存算问题向量。算不出来只是这次不查语义缓存，不能影响问答主链路——
+     * 向量服务抖一下就整条问答失败，比命中率低严重得多。
+     */
+    private float[] embedQuestion(String question) {
+        try {
+            return embeddingModel.embed(question);
+        } catch (Exception e) {
+            log.warn("问题向量化失败，本次跳过语义缓存：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 答案引用的文档集合。语义缓存命中时要求两边完全一致，否则引用编号会错位。
+     */
+    private Set<Long> documentIdsOf(Prepared prepared) {
+        if (prepared.sources == null || prepared.sources.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> ids = new HashSet<>();
+        for (SourceVO source : prepared.sources) {
+            if (source.getDocumentId() != null) {
+                ids.add(source.getDocumentId());
+            }
+        }
+        return ids;
     }
 
     /**
@@ -889,7 +983,23 @@ public class RagServiceImpl implements RagService {
         Map<Long, String> nameById = docById.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey, e -> e.getValue().getFilename()));
 
-        Map<Long, SourceVO> byDocument = new LinkedHashMap<>();
+        // 按「文档 + 父块」去重，而不是只按文档。
+        // 一篇长文档会被切成多个父块（如《现任领导》里「校级领导」和「副校长」是两个父块），
+        // 只按文档去重会让同一文档里排名靠后的那一块被整块丢掉——问「校长是谁」时，
+        // 含校长的那块如果排在含副校长的那块后面，答案就从资料里消失了。
+        List<Long> chunkIds = chunks.stream()
+                .map(RetrievedChunk::getChunkId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, Long> parentByChunk = chunkIds.isEmpty()
+                ? Map.of()
+                : documentChunkMapper.selectBatchIds(chunkIds).stream()
+                .collect(Collectors.toMap(DocumentChunk::getId,
+                        c -> c.getParentId() == null ? -c.getId() : c.getParentId(),
+                        (a, b) -> a));
+
+        Map<String, SourceVO> byDocument = new LinkedHashMap<>();
         for (RetrievedChunk chunk : chunks) {
             SourceVO source = new SourceVO();
             source.setDocumentId(chunk.getDocumentId());
@@ -907,8 +1017,11 @@ public class RagServiceImpl implements RagService {
             source.setSourceUrl(doc == null ? null : doc.getSourceUrl());
             source.setPublishYear(TemporalRanker.publishYear(source.getDocumentName(), chunk.getContent()));
 
-            // chunks 已按综合得分降序，先到的是同一文档里最相关的一块
-            Long key = chunk.getDocumentId() != null ? chunk.getDocumentId() : -chunk.getChunkId();
+            // chunks 已按综合得分降序。同一文档的不同父块是不同章节，都要保留；
+            // 只有真正落在同一父块（同一段被切成多个子块）时才去重。
+            Long parentId = parentByChunk.get(chunk.getChunkId());
+            String key = (chunk.getDocumentId() != null ? chunk.getDocumentId() : -chunk.getChunkId())
+                    + ":" + (parentId != null ? parentId : -chunk.getChunkId());
             byDocument.putIfAbsent(key, source);
         }
         return new ArrayList<>(byDocument.values());

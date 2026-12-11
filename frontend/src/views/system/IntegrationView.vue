@@ -3,10 +3,6 @@
     <header class="page-head">
       <div>
         <h2 class="head-title">数据库接入</h2>
-        <p class="head-sub">
-          把业务库的表读出来、导入知识库，导入后就能在问答里被检索到。
-          读库由独立的 JSON 导出器完成，本页只做启用与触发。
-        </p>
       </div>
       <div class="head-actions">
         <span class="mono refresh-note">{{ lastRefresh }}</span>

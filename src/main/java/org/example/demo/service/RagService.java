@@ -100,5 +100,17 @@ public interface RagService {
         default boolean isCancelled() {
             return false;
         }
+
+        /**
+         * 注册「立即取消」回调：超时或连接断开时由调用方直接触发，不必等下一个增量。
+         * <p>
+         * {@link #isCancelled()} 只在模型吐字时才有机会被检查；如果请求还排在
+         * Ollama 队列里、或模型正在处理长 prompt（首字前 1~3 秒），这段时间取消信号
+         * 是收不到的，GPU 会继续为已经没人要的答案干活。注册回调后，超时可以当刻取消。
+         * <p>
+         * 默认空实现，不影响同步问答等不关心取消的场景。
+         */
+        default void registerCancelHandler(Runnable handler) {
+        }
     }
 }

@@ -102,6 +102,27 @@ CREATE TABLE navigation (
     deleted INT DEFAULT 0
 );
 
+-- 高频问答沉淀的导航卡片候选（v23，见 migrate-v23-nav-candidates.sql）
+CREATE TABLE IF NOT EXISTS nav_candidate (
+    id BIGSERIAL PRIMARY KEY,
+    cluster_key VARCHAR(64) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    steps TEXT,
+    materials TEXT,
+    department VARCHAR(100),
+    contact VARCHAR(100),
+    sample_questions TEXT,
+    ask_count INT NOT NULL DEFAULT 0,
+    session_count INT NOT NULL DEFAULT 0,
+    status INT NOT NULL DEFAULT 0,
+    nav_id BIGINT,
+    reviewer_id BIGINT,
+    review_time TIMESTAMP,
+    create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_nav_candidate_cluster UNIQUE (cluster_key)
+);
+CREATE INDEX IF NOT EXISTS idx_nav_candidate_status ON nav_candidate (status);
+
 -- 用户反馈表
 CREATE TABLE feedback (
     id BIGSERIAL PRIMARY KEY,
@@ -287,6 +308,18 @@ INSERT INTO roles (name, label, builtin, description)
 SELECT 'AUDITOR', '观察员', 1, '只读：统计、评价看板、审计日志、系统状态'
 WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'AUDITOR');
 
+-- v24：管理员分工（与 migrate-v24-admin-split.sql 同步）
+-- 学校管理员管内容与业务，系统管理员管账号与系统运行；ADMIN 保留为全量兜底。
+INSERT INTO roles (name, label, builtin, description)
+SELECT 'SCHOOL_ADMIN', '学校管理员', 1,
+       '业务管理：知识库、部门答疑、意见反馈、数据统计、评价看板、办事导航、部门成员'
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'SCHOOL_ADMIN');
+
+INSERT INTO roles (name, label, builtin, description)
+SELECT 'SYSTEM_ADMIN', '系统管理员', 1,
+       '系统管理：账号与权限、角色维护、部门结构、操作日志、系统状态、数据库接入、检索调试'
+WHERE NOT EXISTS (SELECT 1 FROM roles WHERE name = 'SYSTEM_ADMIN');
+
 -- =============================================================
 -- v16：权限点模型（与 migrate-v16-permissions.sql 同步）
 -- permissions / role_permissions / user_permissions + 21 个权限点 + 6 角色默认映射
@@ -406,6 +439,35 @@ CROSS JOIN permissions p
 WHERE r.name = 'ADMIN'
 ON CONFLICT ON CONSTRAINT uk_role_permission DO NOTHING;
 
+-- v24：学校管理员 / 系统管理员默认权限（与 migrate-v24-admin-split.sql 一致）
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r
+JOIN permissions p ON p.code IN (
+    'chat:ask', 'chat:history', 'memory:view', 'feedback:submit', 'nav:view', 'pending:submit',
+    'knowledge:view', 'knowledge:upload', 'knowledge:review', 'knowledge:delete',
+    'knowledge:reindex', 'knowledge:summary', 'knowledge:cache',
+    'pending:answer',
+    'stats:view', 'feedback:view', 'feedback:handle',
+    'nav:manage',
+    'dept:view', 'dept:member',
+    'user:view')
+WHERE r.name = 'SCHOOL_ADMIN'
+ON CONFLICT ON CONSTRAINT uk_role_permission DO NOTHING;
+
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r
+JOIN permissions p ON p.code IN (
+    'chat:ask', 'chat:history', 'memory:view', 'feedback:submit', 'nav:view', 'pending:submit',
+    'knowledge:view', 'knowledge:trace',
+    'log:view', 'system:view', 'integration:manage',
+    'user:view', 'user:manage', 'user:reset-password',
+    'role:manage', 'permission:manage', 'permission:assign',
+    'dept:manage')
+WHERE r.name = 'SYSTEM_ADMIN'
+ON CONFLICT ON CONSTRAINT uk_role_permission DO NOTHING;
+
 -- =============================================================
 -- v17：认证生命周期与上传完整性（与 migrate-v17-auth-upload.sql 同步）
 -- users.token_version / documents.content_hash / 空文档下架
@@ -493,6 +555,76 @@ BEGIN
     END IF;
 END $$;
 UPDATE departments SET category = 'ADMIN' WHERE category IS NULL;
+
+-- =============================================================
+-- v22：权限点细分（与 migrate-v22-permissions-granular.sql 同步）
+-- knowledge:manage 拆成 重建索引/重算摘要/清缓存；user:manage 拆出 查看账号/重置密码；
+-- permission:manage 拆出 角色维护/账号权限；dept:manage 拆出 查看成员/调整成员
+-- =============================================================
+INSERT INTO permissions (code, name, module, description, sort) VALUES
+    ('knowledge:reindex', '重建索引', 'knowledge', '重建分块向量与关键词索引（耗时，期间检索会变慢）', 111),
+    ('knowledge:summary', '重算摘要', 'knowledge', '批量重算文档摘要', 112),
+    ('knowledge:cache',   '清理缓存', 'knowledge', '清空问答链路的检索缓存', 113),
+    ('knowledge:trace',   '检索调试', 'knowledge', '检索链路追踪，评测与排障定位用', 114),
+    ('dept:view',         '查看部门成员', 'admin', '查看部门清单与部门内账号名单', 185),
+    ('dept:member',       '调整部门成员', 'admin', '把账号加入或移出部门', 188),
+    ('user:view',         '查看账号',   'admin', '查看账号列表与基本信息', 195),
+    ('user:reset-password', '重置密码', 'admin', '给账号重置登录密码', 202),
+    ('role:manage',       '角色维护',   'admin', '新建、改名、删除角色', 205),
+    ('permission:assign', '账号权限',   'admin', '给单个账号额外授予或收回权限', 215)
+ON CONFLICT (code) DO NOTHING;
+
+-- 超级管理员补全新增的权限点（角色矩阵按表统计权限数）
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r
+CROSS JOIN permissions p
+WHERE r.name = 'ADMIN'
+ON CONFLICT ON CONSTRAINT uk_role_permission DO NOTHING;
+
+-- 被拆掉的旧权限点
+DELETE FROM permissions WHERE code = 'knowledge:manage';
+
+-- =============================================================
+-- V25：校园轻量知识图谱（GraphRAG 底座）
+-- 与 migrate-v25-graph.sql 同步；空库初始化直接建表，存量库走迁移脚本。
+-- =============================================================
+CREATE TABLE IF NOT EXISTS graph_entity (
+    id            BIGSERIAL PRIMARY KEY,
+    type          VARCHAR(32)  NOT NULL,
+    name          VARCHAR(255) NOT NULL,
+    norm_key      VARCHAR(255) NOT NULL,
+    department_id BIGINT,
+    props         TEXT,
+    create_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_graph_entity_type_name ON graph_entity (type, norm_key);
+CREATE INDEX IF NOT EXISTS idx_graph_entity_norm ON graph_entity (norm_key);
+
+CREATE TABLE IF NOT EXISTS graph_relation (
+    id          BIGSERIAL PRIMARY KEY,
+    source_id   BIGINT      NOT NULL REFERENCES graph_entity (id) ON DELETE CASCADE,
+    target_id   BIGINT      NOT NULL REFERENCES graph_entity (id) ON DELETE CASCADE,
+    relation    VARCHAR(48) NOT NULL,
+    props       TEXT,
+    weight      DOUBLE PRECISION NOT NULL DEFAULT 1,
+    create_time TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT ck_graph_relation_self CHECK (source_id <> target_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_graph_relation_triple
+    ON graph_relation (source_id, target_id, relation);
+CREATE INDEX IF NOT EXISTS idx_graph_relation_source ON graph_relation (source_id);
+CREATE INDEX IF NOT EXISTS idx_graph_relation_target ON graph_relation (target_id);
+
+-- V26：部门别名（导航口头叫法 → 正式部门）
+CREATE TABLE IF NOT EXISTS department_alias (
+    id            BIGSERIAL PRIMARY KEY,
+    alias         VARCHAR(100) NOT NULL,
+    department_id BIGINT       NOT NULL REFERENCES departments (id) ON DELETE CASCADE,
+    create_time   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uk_department_alias ON department_alias (alias);
+CREATE INDEX IF NOT EXISTS idx_department_alias_dept ON department_alias (department_id);
 
 -- =============================================================
 -- 表注释统一放在 database/99z-comments.sql

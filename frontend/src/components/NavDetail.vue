@@ -40,9 +40,8 @@
       </section>
     </div>
 
-    <footer class="sheet-foot">
-      <el-button v-if="admin" text class="del" @click="$emit('remove', item)">删除事项</el-button>
-      <el-button type="primary" @click="$emit('ask', item)">就这个流程提问</el-button>
+    <footer v-if="admin" class="sheet-foot">
+      <el-button text class="del" @click="$emit('remove', item)">删除事项</el-button>
     </footer>
   </div>
 </template>
@@ -55,7 +54,7 @@ const props = defineProps({
   item: { type: Object, required: true },
   admin: { type: Boolean, default: false }
 })
-defineEmits(['ask', 'remove'])
+defineEmits(['remove'])
 
 /** 步骤/材料在库里是「一行一项」的纯文本 */
 function parseLines(text) {
@@ -204,10 +203,6 @@ const materials = computed(() => parseLines(props.item.materials))
   gap: 12px;
   padding: 16px 30px 22px;
   border-top: 1px solid var(--line);
-}
-
-.sheet-foot .el-button:last-child {
-  margin-left: auto;
 }
 
 .del {

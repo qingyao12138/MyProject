@@ -3,7 +3,6 @@
     <header class="page-head">
       <div>
         <h2 class="head-title">数据统计</h2>
-        <p class="head-sub">问答、文档与用户的整体情况</p>
       </div>
     </header>
 
@@ -296,7 +295,7 @@ async function fetchStatistics() {
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #2f8b78, var(--brand-deep));
+  background: var(--brand);
   transform-origin: left;
   animation: grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -350,7 +349,7 @@ async function fetchStatistics() {
   width: 100%;
   max-width: 26px;
   border-radius: 4px 4px 2px 2px;
-  background: linear-gradient(180deg, #3aa08a, #2f8b78);
+  background: var(--brand);
   transform-origin: bottom;
   animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -431,7 +430,7 @@ async function fetchStatistics() {
   display: block;
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #2f8b78, var(--brand-deep));
+  background: var(--brand);
   transform-origin: left;
   animation: grow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

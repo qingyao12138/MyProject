@@ -31,6 +31,13 @@ public interface UserMapper extends BaseMapper<User> {
             LEFT JOIN roles r ON r.id = ur.role_id
             LEFT JOIN departments d ON d.id = u.department_id
             WHERE u.deleted = 0
+            -- 超级管理员不出现在用户列表：它只能由初始部署创建，
+            -- 界面上既不能新增也不能改角色，放进列表只会诱发误操作
+            AND NOT EXISTS (
+                SELECT 1 FROM user_roles urx
+                JOIN roles rx ON rx.id = urx.role_id
+                WHERE urx.user_id = u.id AND rx.name = 'ADMIN'
+            )
             <if test="keyword != null and keyword != ''">
               AND u.username LIKE CONCAT('%', #{keyword}, '%')
             </if>
@@ -53,6 +60,11 @@ public interface UserMapper extends BaseMapper<User> {
             LEFT JOIN user_roles ur ON ur.user_id = u.id
             LEFT JOIN roles r ON r.id = ur.role_id
             WHERE u.deleted = 0
+            AND NOT EXISTS (
+                SELECT 1 FROM user_roles urx
+                JOIN roles rx ON rx.id = urx.role_id
+                WHERE urx.user_id = u.id AND rx.name = 'ADMIN'
+            )
             <if test="keyword != null and keyword != ''">
               AND u.username LIKE CONCAT('%', #{keyword}, '%')
             </if>
@@ -62,6 +74,16 @@ public interface UserMapper extends BaseMapper<User> {
             </script>
             """)
     long countUserPage(@Param("keyword") String keyword, @Param("role") String role);
+
+    /** 某角色当前账号数：学校管理员 / 系统管理员各有 3 个名额上限 */
+    @Select("""
+            SELECT count(DISTINCT u.id)
+            FROM users u
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN roles r ON r.id = ur.role_id
+            WHERE u.deleted = 0 AND r.name = #{role}
+            """)
+    long countByRole(@Param("role") String role);
 
     /**
      * 某部门下的全部账号（不限角色：部门里可能有多个管理员，也可能挂了教师账号）。
@@ -95,6 +117,13 @@ public interface UserMapper extends BaseMapper<User> {
             LEFT JOIN roles r ON r.id = ur.role_id
             LEFT JOIN departments d ON d.id = u.department_id
             WHERE u.deleted = 0
+            -- 超级管理员不出现在用户列表：它只能由初始部署创建，
+            -- 界面上既不能新增也不能改角色，放进列表只会诱发误操作
+            AND NOT EXISTS (
+                SELECT 1 FROM user_roles urx
+                JOIN roles rx ON rx.id = urx.role_id
+                WHERE urx.user_id = u.id AND rx.name = 'ADMIN'
+            )
               AND (u.department_id IS NULL OR u.department_id != #{departmentId})
               AND r.name != 'ADMIN'
             <if test="keyword != null and keyword != ''">

@@ -4,11 +4,15 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import lombok.RequiredArgsConstructor;
 import org.example.demo.annotation.AuditLog;
 import org.example.demo.common.Result;
+import org.example.demo.dto.DeleteDocumentsRequest;
+import org.example.demo.dto.ImportTask;
 import org.example.demo.entity.Document;
 import org.example.demo.service.DocumentSummaryService;
+import org.example.demo.service.KnowledgeImportService;
 import org.example.demo.service.KnowledgeService;
 import org.example.demo.util.AuthUtils;
 import org.example.demo.util.QueryCache;
+import org.example.demo.util.SemanticAnswerCache;
 import org.example.demo.vo.DocumentVO;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -24,15 +28,67 @@ public class KnowledgeController {
 
     private final KnowledgeService knowledgeService;
     private final QueryCache queryCache;
+    private final SemanticAnswerCache semanticCache;
     private final DocumentSummaryService documentSummaryService;
+    private final KnowledgeImportService knowledgeImportService;
 
     @AuditLog(module = "KNOWLEDGE", action = "上传文档")
     @PostMapping("/upload")
     public Result<Void> uploadDocument(@RequestParam("file") MultipartFile file,
                                        @RequestParam(value = "source", required = false) String source,
+                                       @RequestParam(value = "autoApprove", required = false,
+                                               defaultValue = "false") boolean autoApprove,
                                        Authentication authentication) {
         Long userId = (Long) authentication.getPrincipal();
-        knowledgeService.uploadDocument(file, userId, source);
+        // 跳过审核只给超级管理员与学校管理员：其他角色即使带上 autoApprove
+        // 也按「待审核」落库，避免自己传、自己绕过审核流程
+        boolean allowAuto = autoApprove && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority())
+                        || "ROLE_SCHOOL_ADMIN".equals(a.getAuthority()));
+        knowledgeService.uploadDocument(file, userId, source, allowAuto);
+        return Result.success();
+    }
+
+    /**
+     * 从服务器目录批量导入（异步）。只允许导入白名单根目录下的文件。
+     * 返回 taskId，前端轮询 /import/tasks/{id} 看进度。
+     */
+    @AuditLog(module = "KNOWLEDGE", action = "批量导入")
+    @PostMapping("/import/path")
+    public Result<Map<String, Object>> importPath(@RequestBody Map<String, Object> body,
+                                                  Authentication authentication) {
+        String path = body.get("path") == null ? null : String.valueOf(body.get("path"));
+        boolean autoApprove = Boolean.TRUE.equals(body.get("autoApprove"));
+        ImportTask task = knowledgeImportService.start(
+                path, autoApprove, AuthUtils.userId(authentication));
+        Map<String, Object> data = new java.util.LinkedHashMap<>();
+        data.put("taskId", task.getId());
+        data.put("total", task.getTotal());
+        data.put("path", task.getPath());
+        return Result.success(data);
+    }
+
+    /**
+     * 目录选择器用：列出白名单根目录（或指定子目录）下的一级子目录。
+     * <p>
+     * 用 POST + JSON 而不是 GET 查询参数：路径里全是 "/"，经过 URL 编码会变成 %2F，
+     * Tomcat 默认不放行编码斜杠（实测 400「只能导入以下目录内的文件」）。
+     * </p>
+     */
+    @PostMapping("/import/dirs")
+    public Result<List<Map<String, Object>>> importDirs(@RequestBody Map<String, Object> body) {
+        String path = body.get("path") == null ? null : String.valueOf(body.get("path"));
+        return Result.success(knowledgeImportService.listDirs(path));
+    }
+
+    @GetMapping("/import/tasks/{id}")
+    public Result<ImportTask> importTask(@PathVariable String id) {
+        return Result.success(knowledgeImportService.get(id));
+    }
+
+    @PostMapping("/import/tasks/{id}/cancel")
+    public Result<Void> cancelImport(@PathVariable String id) {
+        knowledgeImportService.cancel(id);
         return Result.success();
     }
 
@@ -47,6 +103,14 @@ public class KnowledgeController {
         return Result.success(knowledgeService.getDocumentList(
                 page, size, keyword, status, scope,
                 AuthUtils.userId(authentication), AuthUtils.roleOf(authentication)));
+    }
+
+    /** 管理端点开文档阅读：返回按分块拼回的正文，供列表页弹窗展示 */
+    @GetMapping("/documents/{id}/content")
+    public Result<Map<String, Object>> previewDocument(@PathVariable Long id,
+                                                      Authentication authentication) {
+        return Result.success(knowledgeService.previewDocument(
+                id, AuthUtils.userId(authentication), AuthUtils.roleOf(authentication)));
     }
 
     @AuditLog(module = "KNOWLEDGE", action = "审核文档")
@@ -68,6 +132,22 @@ public class KnowledgeController {
         knowledgeService.deleteDocument(id,
                 AuthUtils.userId(authentication), AuthUtils.roleOf(authentication));
         return Result.success();
+    }
+
+    /**
+     * 批量删除文档：管理端多选后一次清理。
+     * <p>
+     * 用 POST 传 JSON 而不是 DELETE 带 body：DELETE 带请求体在各代理/网关里支持不一致，
+     * 而且这里传的是一组 id，语义上更像「提交一个批量操作」。
+     * 权限与单条删除一致（knowledge:delete），每条仍做部门级校验。
+     */
+    @AuditLog(module = "KNOWLEDGE", action = "批量删除文档")
+    @PostMapping("/delete-batch")
+    public Result<Map<String, Object>> deleteDocuments(@RequestBody DeleteDocumentsRequest request,
+                                                       Authentication authentication) {
+        List<Long> ids = request == null ? null : request.getIds();
+        return Result.success(knowledgeService.deleteDocuments(ids,
+                AuthUtils.userId(authentication), AuthUtils.roleOf(authentication)));
     }
 
     /**
@@ -104,7 +184,9 @@ public class KnowledgeController {
     @AuditLog(module = "KNOWLEDGE", action = "清空检索缓存")
     @PostMapping("/cache/clear")
     public Result<Map<String, Object>> clearCache() {
-        return Result.success(Map.of("cleared", queryCache.clear()));
+        int cleared = queryCache.clear();
+        semanticCache.clear();
+        return Result.success(Map.of("cleared", cleared, "semanticCleared", true));
     }
 
     /**

@@ -1,25 +1,26 @@
 <template>
   <AuthShell>
     <div class="form-head">
-      <h2>注册账号</h2>
-      <p class="form-sub">注册后默认开通学生权限</p>
+      <h2>注册</h2>
     </div>
 
     <el-form ref="formRef" :model="form" :rules="rules" label-width="0" class="auth-form">
       <el-form-item prop="username">
+        <label class="field-label">用户名</label>
         <el-input
           v-model="form.username"
-          placeholder="用户名"
+          placeholder="请输入"
           prefix-icon="User"
           size="large"
         />
       </el-form-item>
 
       <el-form-item prop="password">
+        <label class="field-label">密码</label>
         <el-input
           v-model="form.password"
           type="password"
-          placeholder="密码（至少 6 位）"
+          placeholder="至少 6 位"
           prefix-icon="Lock"
           size="large"
           show-password
@@ -27,18 +28,20 @@
       </el-form-item>
 
       <el-form-item prop="studentNumber">
+        <label class="field-label">学号（选填）</label>
         <el-input
           v-model="form.studentNumber"
-          placeholder="学号（选填）"
+          placeholder="选填"
           prefix-icon="Tickets"
           size="large"
         />
       </el-form-item>
 
       <el-form-item prop="email">
+        <label class="field-label">邮箱（选填）</label>
         <el-input
           v-model="form.email"
-          placeholder="邮箱（选填）"
+          placeholder="选填"
           prefix-icon="Message"
           size="large"
         />
@@ -111,15 +114,11 @@ async function handleRegister() {
 }
 
 .form-head h2 {
-  font-size: 27px;
-  font-weight: 600;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
-.form-sub {
-  margin-top: 7px;
-  font-size: 13px;
-  color: var(--ink-3);
-}
 
 .auth-form :deep(.el-form-item) {
   margin-bottom: 14px;
@@ -154,5 +153,21 @@ async function handleRegister() {
 
 .form-link a:hover {
   border-bottom-color: var(--brand);
+}
+
+.field-label {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: var(--t-label);
+  color: var(--ink-2);
+}
+
+.field-label {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: var(--t-label);
+  color: var(--ink-2);
 }
 </style>

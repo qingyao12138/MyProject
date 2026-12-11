@@ -9,6 +9,11 @@ import { useUserStore } from '../../stores/user'
 
 const userStore = useUserStore()
 
+// 看账号（user:view）/ 改账号（user:manage）/ 重置密码（user:reset-password）是三个权限点，
+// 按钮跟着各自出现，免得只授了"重置密码"的人满屏都是点不动的按钮
+const canManageUser = computed(() => userStore.has('user:manage'))
+const canResetPassword = computed(() => userStore.has('user:reset-password'))
+
 /** 兜底中文名：后端返回 roleLabel 时优先用它，这里只覆盖接口异常的情况 */
 const ROLE_LABEL = {
   STUDENT: '学生', TEACHER: '教师', REVIEWER: '审核员',
@@ -30,6 +35,11 @@ const roleFilter = ref(null)
 const departments = ref([])
 /** 角色目录来自后端：新增的自定义角色不需要改前端代码 */
 const roles = ref([])
+/**
+ * 可分配的角色：超级管理员不在其中——它只能由初始部署创建，
+ * 列表里也看不到，界面上任何下拉都不该出现这个选项。
+ */
+const assignableRoles = computed(() => roles.value.filter((r) => r.name !== 'ADMIN'))
 
 const createDialog = ref(false)
 const form = ref({ username: '', password: '', role: 'STUDENT', departmentId: null })
@@ -236,9 +246,8 @@ onMounted(() => {
     <div class="page-head">
       <div>
         <h2 class="head-title">用户管理</h2>
-        <p class="head-sub">创建账号、分配角色与部门</p>
       </div>
-      <el-button type="primary" @click="openCreate">新建账号</el-button>
+      <el-button v-if="canManageUser" type="primary" @click="openCreate">新建账号</el-button>
     </div>
 
     <div class="toolbar">
@@ -246,7 +255,7 @@ onMounted(() => {
                 @keyup.enter="search" @clear="search" />
       <el-select v-model="roleFilter" placeholder="全部角色" clearable style="width: 160px"
                  @change="search">
-        <el-option v-for="r in roles" :key="r.name" :value="r.name"
+        <el-option v-for="r in assignableRoles" :key="r.name" :value="r.name"
                    :label="`${r.label}（${r.name}）`" />
       </el-select>
     </div>
@@ -279,14 +288,15 @@ onMounted(() => {
       <el-table-column prop="createTime" label="创建时间" min-width="150">
         <template #default="{ row }">{{ (row.createTime || '').replace('T', ' ').slice(0, 16) }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="248" fixed="right">
+      <el-table-column v-if="canManageUser || canResetPassword" label="操作" width="248" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" @click="toggleStatus(row)">
+          <el-button v-if="canManageUser" size="small" @click="toggleStatus(row)">
             {{ row.status === 1 ? '禁用' : '启用' }}
           </el-button>
-          <el-button size="small" plain :disabled="row.roleName === 'ADMIN'"
+          <el-button v-if="canManageUser" size="small" plain :disabled="row.roleName === 'ADMIN'"
                      @click="openEdit(row)">改角色</el-button>
-          <el-button size="small" type="warning" plain @click="resetPassword(row)">重置密码</el-button>
+          <el-button v-if="canResetPassword" size="small" type="warning" plain
+                     @click="resetPassword(row)">重置密码</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -308,7 +318,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="角色" required>
           <el-select v-model="form.role" style="width: 100%">
-            <el-option v-for="r in roles" :key="r.name" :value="r.name"
+            <el-option v-for="r in assignableRoles" :key="r.name" :value="r.name"
                        :label="`${r.label}（${r.name}）`" />
           </el-select>
         </el-form-item>
@@ -337,7 +347,7 @@ onMounted(() => {
         </el-form-item>
         <el-form-item label="角色" required>
           <el-select v-model="editForm.role" style="width: 100%">
-            <el-option v-for="r in roles" :key="r.name" :value="r.name"
+            <el-option v-for="r in assignableRoles" :key="r.name" :value="r.name"
                        :label="`${r.label}（${r.name}）`" />
           </el-select>
         </el-form-item>

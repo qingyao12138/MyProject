@@ -6,8 +6,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.example.demo.dto.AnswerFeedbackRequest;
 import org.example.demo.entity.AnswerFeedback;
 import org.example.demo.entity.ChatHistory;
+import org.example.demo.entity.PendingQuestion;
 import org.example.demo.mapper.AnswerFeedbackMapper;
 import org.example.demo.mapper.ChatHistoryMapper;
+import org.example.demo.mapper.PendingQuestionMapper;
 import org.example.demo.service.AnswerFeedbackService;
 import org.example.demo.vo.AnswerFeedbackStatsVO;
 import org.springframework.stereotype.Service;
@@ -31,6 +33,7 @@ public class AnswerFeedbackServiceImpl implements AnswerFeedbackService {
 
     private final AnswerFeedbackMapper answerFeedbackMapper;
     private final ChatHistoryMapper chatHistoryMapper;
+    private final PendingQuestionMapper pendingMapper;
 
     @Override
     public void submit(Long userId, AnswerFeedbackRequest request) {
@@ -157,8 +160,46 @@ public class AnswerFeedbackServiceImpl implements AnswerFeedbackService {
             stat.setReasons((String) row.get("reasons"));
             stat.setComments((String) row.get("comments"));
             stat.setLastTime(toLocalDateTime(row.get("last_time")));
+            stat.setPendingId(toLongOrNull(row.get("pending_id")));
+            stat.setPendingStatus(toIntOrNull(row.get("pending_status")));
             return stat;
         }).toList();
+    }
+
+    @Override
+    public boolean promoteGap(Long operatorId, String question, Long departmentId) {
+        String text = question == null ? "" : question.trim();
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException("缺口问题为空，无法转待办");
+        }
+        if (text.length() > 500) {
+            text = text.substring(0, 500);
+        }
+        // 幂等：同一类问题已在流转中（待解答）或已补录（已解答）就不要再建单。
+        // 用去标点文本比对，避免「宿舍几点熄灯」和「宿舍几点熄灯？」各转一次
+        if (answerFeedbackMapper.countActivePending(text) > 0) {
+            return false;
+        }
+
+        // 借用该缺口最近一条差评的提问人/会话，待解答列表里就能显示真实学生名
+        Map<String, Object> latest = answerFeedbackMapper.findLatestBadFeedback(text);
+        Long sourceUserId = latest == null ? null : toLongOrNull(latest.get("user_id"));
+        Long historyId = latest == null ? null : toLongOrNull(latest.get("history_id"));
+        String sessionId = latest == null ? null : (String) latest.get("session_id");
+
+        PendingQuestion pending = new PendingQuestion();
+        // 找不到原始提问人时退化为操作者自己：user_id 可空但列表里显示「—」不好看
+        pending.setUserId(sourceUserId != null ? sourceUserId : operatorId);
+        pending.setSessionId(sessionId);
+        pending.setHistoryId(historyId);
+        pending.setQuestion(text);
+        pending.setChosenDepartmentId(departmentId);
+        pending.setStatus(0);
+        pendingMapper.insert(pending);
+
+        log.info("知识缺口转待办：缺口={}，待办id={}，部门={}，操作人={}",
+                text, pending.getId(), departmentId, operatorId);
+        return true;
     }
 
     @Override
@@ -193,6 +234,15 @@ public class AnswerFeedbackServiceImpl implements AnswerFeedbackService {
             return ldt;
         }
         return null;
+    }
+
+    /** 可空列的 count/id：null 保持 null，前端据此区分「未转」和「已转」 */
+    private Long toLongOrNull(Object value) {
+        return value == null ? null : toLong(value);
+    }
+
+    private Integer toIntOrNull(Object value) {
+        return value == null ? null : Integer.valueOf(value.toString());
     }
 
     private String truncate(String text, int max) {

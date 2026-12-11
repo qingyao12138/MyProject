@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import org.example.demo.common.Result;
 import org.example.demo.dto.AnswerFeedbackRequest;
+import org.example.demo.dto.PromoteGapRequest;
 import org.example.demo.entity.AnswerFeedback;
 import org.example.demo.mapper.AnswerFeedbackMapper;
 import org.example.demo.service.AnswerFeedbackService;
@@ -71,6 +72,18 @@ public class AnswerFeedbackController {
     @GetMapping("/gaps")
     public Result<List<AnswerFeedbackStatsVO.GapStat>> gaps() {
         return Result.success(answerFeedbackService.gaps());
+    }
+
+    /**
+     * 把一个知识缺口转成待解答单，进入部门答疑流转。
+     *
+     * <p>返回 true 表示新建成功，false 表示同类问题已在流转中——前端据此提示，
+     * 不区分成两种错误码：对管理员来说「已经有了」是正常结果，不是失败。
+     */
+    @PostMapping("/gaps/promote")
+    public Result<Boolean> promoteGap(@RequestBody PromoteGapRequest request, Authentication authentication) {
+        Long userId = (Long) authentication.getPrincipal();
+        return Result.success(answerFeedbackService.promoteGap(userId, request.getQuestion(), request.getDepartmentId()));
     }
 
     @GetMapping("/recent")

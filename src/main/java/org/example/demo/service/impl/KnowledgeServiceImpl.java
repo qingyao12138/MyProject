@@ -22,6 +22,7 @@ import org.example.demo.service.KnowledgeService;
 import org.example.demo.util.ChineseTokenizer;
 import org.example.demo.util.PgVectors;
 import org.example.demo.util.QueryCache;
+import org.example.demo.util.SemanticAnswerCache;
 import org.example.demo.vo.ChunkHit;
 import org.example.demo.vo.DocumentVO;
 import org.example.demo.vo.StructuredTable;
@@ -29,6 +30,8 @@ import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -42,6 +45,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -58,6 +63,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     private final EmbeddingModel embeddingModel;
     private final JdbcTemplate jdbcTemplate;
     private final QueryCache queryCache;
+    private final SemanticAnswerCache semanticCache;
     private final ChunkSearchMapper chunkSearchMapper;
     private final ChineseTokenizer tokenizer;
     private final DocumentParentMapper documentParentMapper;
@@ -115,6 +121,14 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     private static final int MAX_FILENAME_LENGTH = 120;
 
     /**
+     * 批量删除单次最多处理多少条。
+     * <p>
+     * 前端一页最多 20 条，正常不会到上限；设这个闸是防止构造一个几万 id 的请求
+     * 把数据库拖住（每删一条要清 4 张关联表）。
+     */
+    private static final int MAX_BATCH_DELETE = 500;
+
+    /**
      * 只留文件名本身：去掉任何路径成分与控制字符。
      *
      * <p>`../../etc/passwd` 这类名字目前只落库、不参与路径拼接，看起来无害；
@@ -169,7 +183,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     @Transactional
-    public void uploadDocument(MultipartFile file, Long uploaderId, String source) {
+    public Long uploadDocument(MultipartFile file, Long uploaderId, String source, boolean autoApprove) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("上传文件为空");
         }
@@ -214,7 +228,8 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         Document document = new Document();
         document.setFilename(safeName);
         document.setSource(source == null || source.isBlank() ? "用户上传" : source);
-        document.setStatus(0); // 待审核
+        // 待审核是默认值；批量导入清洗过的语料时可以直接发布，省掉逐篇点审核
+        document.setStatus(autoApprove ? 1 : 0);
         document.setUploaderId(uploaderId);
         document.setContentHash(contentHash);
         // 部门打标：部门管理员上传的文件自动归属本部门（超管/学生为 NULL）。
@@ -254,7 +269,16 @@ public class KnowledgeServiceImpl implements KnowledgeService {
                     toJson(table.columns()), toJson(table.rows()), table.rowCount());
         }
 
-        log.info("文档上传完成，文档ID：{}，分块数：{}", document.getId(), chunks.size());
+        log.info("文档上传完成，文档ID：{}，分块数：{}，状态：{}",
+                document.getId(), chunks.size(), document.getStatus());
+
+        // 直接发布的文档（批量导入/管理员上传）不会走「审核通过」那一步，
+        // 如果不在这里补向量，它就只有关键词通道可见，语义检索永远召不回来——
+        // 这正是「文档里明明写了副校长，回答却说没有」的原因。
+        if (autoApprove) {
+            vectorizeAfterUpload(document.getId());
+        }
+        return document.getId();
     }
 
     /**
@@ -532,6 +556,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
         // 分块的可检索性变了，缓存里那份检索结果已经不对
         queryCache.clear();
+        semanticCache.clear();
 
         log.info("文档审核完成，文档ID：{}，状态：{}", documentId, status);
     }
@@ -539,6 +564,66 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     @Override
     @Transactional
     public void deleteDocument(Long documentId, Long operatorId, String role) {
+        deleteDocumentRows(documentId, operatorId, role);
+
+        // 缓存里若还留着这篇文档的分块，回答会引用一条已经不存在的出处
+        queryCache.clear();
+        semanticCache.clear();
+
+        log.info("文档删除完成，文档ID：{}", documentId);
+    }
+
+    /**
+     * 批量删除：逐条独立处理，一条失败（越权 / 已不存在）不影响其余。
+     * <p>
+     * 故意不标 {@code @Transactional}——整批一个事务的话，一条越权就会把
+     * 前面已经删成功的也一起回滚，用户会觉得「点了半天一个都没删掉」。
+     * 这里每条各自落到数据库，成功就成功、失败进 failed 明细，最后统一清一次缓存。
+     * 删除顺序（先子表后主表）保证：万一某条中途失败，留下的也只是可重试的残留，
+     * 不会出现「主记录没了、分块还在」的断链。
+     */
+    @Override
+    public Map<String, Object> deleteDocuments(List<Long> documentIds, Long operatorId, String role) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        if (documentIds == null || documentIds.isEmpty()) {
+            result.put("total", 0);
+            result.put("deleted", 0);
+            result.put("failed", List.of());
+            return result;
+        }
+        // 去重 + 防一次删太多把库拖住：前端一页最多 20 条，正常不会触发上限
+        List<Long> ids = documentIds.stream().filter(java.util.Objects::nonNull)
+                .distinct().limit(MAX_BATCH_DELETE).toList();
+
+        List<Map<String, Object>> failed = new ArrayList<>();
+        int deleted = 0;
+        for (Long id : ids) {
+            try {
+                deleteDocumentRows(id, operatorId, role);
+                deleted++;
+            } catch (Exception e) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("id", id);
+                row.put("reason", e.getMessage() == null ? "删除失败" : e.getMessage());
+                failed.add(row);
+            }
+        }
+        if (deleted > 0) {
+            queryCache.clear();
+            semanticCache.clear();
+        }
+        result.put("total", ids.size());
+        result.put("deleted", deleted);
+        result.put("failed", failed);
+        log.info("批量删除完成：请求{}条，成功{}条，失败{}条", ids.size(), deleted, failed.size());
+        return result;
+    }
+
+    /**
+     * 删除一篇文档及其全部关联行（分块 / 父块 / 表格 / 摘要）与主记录，
+     * 但不清缓存——由调用方在合适的时机统一清，批量删除不会每删一条清一次。
+     */
+    private void deleteDocumentRows(Long documentId, Long operatorId, String role) {
         Document document = documentMapper.selectById(documentId);
         if (document == null) {
             throw new RuntimeException("文档不存在");
@@ -565,11 +650,73 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
         // 删除文档记录
         documentMapper.deleteById(documentId);
+    }
 
-        // 缓存里若还留着这篇文档的分块，回答会引用一条已经不存在的出处
-        queryCache.clear();
+    @Override
+    public Map<String, Object> previewDocumentByName(String filename) {
+        if (filename == null || filename.isBlank()) {
+            throw new IllegalArgumentException("缺少文档名");
+        }
+        Document document = documentMapper.selectOne(
+                new LambdaQueryWrapper<Document>()
+                        .eq(Document::getFilename, filename.trim())
+                        .eq(Document::getStatus, 1)
+                        .orderByDesc(Document::getId)
+                        .last("limit 1"));
+        if (document == null) {
+            throw new IllegalArgumentException("这篇资料已不在知识库中");
+        }
+        // 角色传 ADMIN 只绕过部门范围：引用原文本身就是这条回答的出处
+        return previewDocument(document.getId(), null, "ADMIN");
+    }
 
-        log.info("文档删除完成，文档ID：{}", documentId);
+
+    /** 阅读弹窗一次最多展示这么多字符：再长前端也读不完，还容易把浏览器拖慢 */
+    private static final int PREVIEW_LIMIT = 120_000;
+
+    @Override
+    public Map<String, Object> previewDocument(Long documentId, Long operatorId, String role) {
+        Document document = documentMapper.selectById(documentId);
+        if (document == null) {
+            throw new IllegalArgumentException("文档不存在或已被删除");
+        }
+        requireDocumentPermission(document, operatorId, role);
+
+        List<DocumentChunk> chunks = documentChunkMapper.selectList(
+                new LambdaQueryWrapper<DocumentChunk>()
+                        .eq(DocumentChunk::getDocumentId, documentId)
+                        .orderByAsc(DocumentChunk::getId));
+
+        StringBuilder text = new StringBuilder();
+        boolean truncated = false;
+        for (DocumentChunk chunk : chunks) {
+            if (chunk.getContent() == null) {
+                continue;
+            }
+            if (text.length() >= PREVIEW_LIMIT) {
+                truncated = true;
+                break;
+            }
+            if (text.length() > 0) {
+                text.append("\n\n");
+            }
+            text.append(chunk.getContent());
+        }
+        if (text.length() > PREVIEW_LIMIT) {
+            text.setLength(PREVIEW_LIMIT);
+            truncated = true;
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("id", document.getId());
+        data.put("filename", document.getFilename());
+        data.put("source", document.getSource());
+        data.put("status", document.getStatus());
+        data.put("createTime", document.getCreateTime());
+        data.put("chunkCount", chunks.size());
+        data.put("content", text.toString());
+        data.put("truncated", truncated);
+        return data;
     }
 
     @Override
@@ -595,6 +742,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
         // 向量全部重算过，缓存里的相似度与排序都不再有意义
         queryCache.clear();
+        semanticCache.clear();
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("documents", approved.size());
@@ -636,6 +784,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
         // df 是按词缓存的，索引变了所有词的 df 都要重算
         queryCache.clear();
+        semanticCache.clear();
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("pendingAtStart", pendingAtStart);
@@ -686,5 +835,42 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
         log.info("文档向量化完成，文档ID：{}，向量数：{}", documentId, embedded);
         return embedded;
+    }
+
+    /**
+     * 直接发布的文档在事务提交后补向量与摘要。
+     * <p>
+     * 单线程串行：批量上传几十份时并发打 bge-m3 只会把 Ollama 排队拖死，
+     * 一份一份来反而更快，也不影响上传接口本身的响应速度。
+     */
+    private static final ExecutorService VECTORIZE_QUEUE = Executors.newSingleThreadExecutor((r) -> {
+        Thread thread = new Thread(r, "vectorize-after-upload");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    private void vectorizeAfterUpload(Long documentId) {
+        Runnable task = () -> {
+            try {
+                vectorizeDocument(documentId);
+                summarizeQuietly(documentId);
+                // 新资料已经可检索，缓存里那份「查不到」的结果不能再用
+                queryCache.clear();
+                semanticCache.clear();
+            } catch (Exception e) {
+                log.warn("上传后补向量失败，文档 {} 需手动重建索引：{}", documentId, e.getMessage());
+            }
+        };
+        // 必须在事务提交后执行：提交前异步线程读不到刚插入的分块
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    VECTORIZE_QUEUE.submit(task);
+                }
+            });
+        } else {
+            VECTORIZE_QUEUE.submit(task);
+        }
     }
 }

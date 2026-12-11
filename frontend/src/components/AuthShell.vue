@@ -1,96 +1,74 @@
 <template>
   <div class="auth">
-    <!-- 左侧：版式舞台 -->
-    <section class="stage">
-      <div class="stage-grid" aria-hidden="true"></div>
-      <div class="stage-inner">
-        <div class="wordmark">
-          <span class="seal">知</span>
-          <span class="wordmark-text">校园知问</span>
-        </div>
+    <!-- 底：极淡网格 + 中心光晕，只做氛围 -->
+    <div class="backdrop" aria-hidden="true"></div>
 
-        <div class="stage-copy">
-          <h1>把校园规章<br />问成一句人话。</h1>
-          <p class="lede">
-            提问先在知识库中检索，再交给模型组织回答，并标出原文出处。
-          </p>
-        </div>
+    <div class="wordmark">
+      <span class="seal">知</span>
+      <span class="wordmark-text">校园知问</span>
+    </div>
 
-        <p class="stage-meta">知识库可溯源 · 办事流程有路线 · 模型跑在校内</p>
-      </div>
-    </section>
-
-    <!-- 右侧：表单区 -->
-    <section class="form-side">
-      <div class="form-inner">
-        <slot />
-      </div>
-      <p class="form-foot">本科毕业设计 · 基于 RAG 技术实现</p>
-    </section>
+    <main class="content">
+      <slot />
+    </main>
   </div>
 </template>
 
 <script setup>
-// 登录 / 注册共用的版式外壳：一处维护，两页一致
+// 登录 / 注册共用：极简居中，白底细网格 + 淡光晕，表单是唯一焦点
 </script>
 
 <style scoped>
 .auth {
+  position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  background: var(--paper);
-}
-
-/* ---- 左舞台 ---- */
-.stage {
-  position: relative;
-  background: #10231e;
-  color: #eaf1ed;
+  place-items: center;
+  padding: 40px 20px;
+  background: #fbfbfa;
   overflow: hidden;
-  display: flex;
 }
 
-.stage-grid {
+.backdrop {
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(rgba(233, 241, 237, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(233, 241, 237, 0.05) 1px, transparent 1px);
-  background-size: 64px 64px;
-  mask-image: radial-gradient(circle at 30% 20%, #000 10%, transparent 78%);
-  -webkit-mask-image: radial-gradient(circle at 30% 20%, #000 10%, transparent 78%);
-}
-
-.stage::after {
-  content: '';
-  position: absolute;
-  width: 620px;
-  height: 620px;
-  right: -240px;
-  bottom: -280px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(38, 138, 116, 0.45), transparent 62%);
-  filter: blur(10px);
   pointer-events: none;
 }
 
-.stage-inner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 44px 56px 40px;
-  width: 100%;
+/* 细网格：中心清楚、四周淡出 */
+.backdrop::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(23, 32, 29, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(23, 32, 29, 0.045) 1px, transparent 1px);
+  background-size: 72px 72px;
+  -webkit-mask-image: radial-gradient(60% 55% at 50% 45%, #000 0%, transparent 80%);
+  mask-image: radial-gradient(60% 55% at 50% 45%, #000 0%, transparent 80%);
+}
+
+/* 中心一层极淡主色光晕，避免白得发空 */
+.backdrop::after {
+  content: '';
+  position: absolute;
+  width: 760px;
+  height: 760px;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(26, 107, 92, 0.11), transparent 62%);
 }
 
 .wordmark {
+  position: absolute;
+  top: 40px;
+  left: 48px;
   display: flex;
   align-items: center;
   gap: 10px;
-  font-family: var(--font-display);
-  letter-spacing: 0.06em;
 }
 
 .seal {
@@ -98,99 +76,43 @@
   height: 30px;
   display: grid;
   place-items: center;
-  border-radius: 8px;
-  background: #e8f1ed;
-  color: #10231e;
+  border-radius: var(--r-sm);
+  background: var(--brand-deep);
+  color: #eaf3ef;
   font-family: var(--font-display);
   font-size: 16px;
-  font-weight: 700;
+  font-weight: 500;
 }
 
 .wordmark-text {
-  font-size: 15px;
-}
-
-.stage-copy {
-  margin-top: auto;
-  padding-top: 48px;
-}
-
-.stage-copy h1 {
   font-family: var(--font-display);
-  font-size: clamp(34px, 3.6vw, 50px);
-  line-height: 1.22;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: #f4f8f5;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink);
 }
 
-.lede {
-  margin-top: 20px;
-  max-width: 34ch;
-  font-size: 14px;
-  line-height: 1.9;
-  color: rgba(233, 241, 237, 0.68);
-}
-
-/* 底部一行能力概述：不用列表、不用编号，压低到"注脚"的量级 */
-.stage-meta {
-  margin-top: 34px;
-  padding-top: 18px;
-  border-top: 1px solid rgba(233, 241, 237, 0.12);
-  font-size: 12.5px;
-  letter-spacing: 0.04em;
-  color: rgba(233, 241, 237, 0.42);
-}
-
-/* ---- 右表单 ---- */
-.form-side {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 48px 40px;
-  background: var(--paper);
-}
-
-.form-inner {
+.content {
+  position: relative;
+  z-index: 1;
   width: 100%;
-  max-width: 348px;
-  margin: 0 auto;
+  max-width: 340px;
 }
 
-.form-foot {
-  max-width: 348px;
-  margin: 36px auto 0;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-
-@media (max-width: 960px) {
+@media (max-width: 680px) {
   .auth {
-    grid-template-columns: 1fr;
+    place-items: start center;
+    padding: 28px 20px 40px;
+    overflow-y: auto;
   }
-  .stage {
-    min-height: 268px;
+
+  .wordmark {
+    position: static;
+    justify-self: start;
+    margin-bottom: 56px;
   }
-  .stage-inner {
-    padding: 30px 26px 26px;
-  }
-  .stage-copy {
-    padding-top: 28px;
-    margin-top: 0;
-  }
-  .stage-copy h1 {
-    font-size: 30px;
-  }
-  .lede {
-    margin-top: 14px;
-    font-size: 13px;
-    line-height: 1.75;
-  }
-  .stage-meta {
-    display: none;
-  }
-  .form-side {
-    padding: 34px 24px 40px;
+
+  .content {
+    max-width: 100%;
   }
 }
 </style>

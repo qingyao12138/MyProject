@@ -1,0 +1,38 @@
+{
+  "meta": {
+    "levels": [
+      8
+    ],
+    "durationMs": 60000,
+    "questions": 200,
+    "tokens": 30,
+    "baseUrl": "http://127.0.0.1:8080"
+  },
+  "results": [
+    {
+      "concurrency": 8,
+      "elapsedMs": 152992,
+      "requests": 12,
+      "ok": 12,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.08,
+      "okQps": 0.08,
+      "successRate": 100,
+      "total": {
+        "p50": 85269,
+        "p90": 101474,
+        "p95": 119039,
+        "p99": 119039,
+        "max": 119039
+      },
+      "ttft": {
+        "p50": 6264,
+        "p95": 7858
+      },
+      "refused": 0,
+      "cacheHit": 0
+    }
+  ]
+}

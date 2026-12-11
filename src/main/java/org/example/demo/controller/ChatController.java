@@ -22,9 +22,14 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -37,6 +42,14 @@ public class ChatController {
     private static final long STREAM_TIMEOUT_MS = 300_000L;
 
     /**
+     * 批量删除一次最多允许的会话数。
+     * <p>
+     * 前端每页 20 条，正常勾选远小于这个数；设上限是为了防止构造一个几十万长的
+     * IN 列表把 SQL 拼爆（也顺带挡住误传的大数组）。
+     */
+    private static final int BATCH_DELETE_LIMIT = 200;
+
+    /**
      * 前端「思考」开关允许的取值。空值表示沿用服务端配置
      */
     private static final Set<String> THINK_LEVELS = Set.of("off", "low", "medium", "high");
@@ -45,6 +58,7 @@ public class ChatController {
     private final ChatHistoryMapper chatHistoryMapper;
     private final ObjectMapper objectMapper;
     private final RagProperties ragProperties;
+    private final org.example.demo.service.KnowledgeService knowledgeService;
 
     /**
      * 检索模式只对管理员开放。
@@ -103,11 +117,18 @@ public class ChatController {
         Long userId = (Long) authentication.getPrincipal();
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
         AtomicBoolean closed = new AtomicBoolean(false);
+        // 超时/断开时立即取消上游生成：只置 closed 要等下一个 token 才生效，
+        // 而排队和首字前的 prompt 处理阶段可能几十秒没有 token
+        AtomicReference<Runnable> cancelRef = new AtomicReference<>();
 
         emitter.onCompletion(() -> closed.set(true));
-        emitter.onError(e -> closed.set(true));
+        emitter.onError(e -> {
+            closed.set(true);
+            fireCancel(cancelRef);
+        });
         emitter.onTimeout(() -> {
             closed.set(true);
+            fireCancel(cancelRef);
             emitter.complete();
         });
 
@@ -161,6 +182,14 @@ public class ChatController {
                     public boolean isCancelled() {
                         return closed.get();
                     }
+
+                    /**
+                     * 保存 service 注册的取消句柄，供超时/断开时立即触发
+                     */
+                    @Override
+                    public void registerCancelHandler(Runnable handler) {
+                        cancelRef.set(handler);
+                    }
                 });
         } finally {
             // 档位在 askStream 的方法体里已经被读成局部变量，这里清掉只是为了
@@ -200,6 +229,18 @@ public class ChatController {
         data.put("chatModel", config.isLocalFirst() ? config.getFallbackModel() : "云端模型");
         data.put("thinkLevel", config.isThink() ? config.getThinkLevel() : "off");
         return Result.success(data);
+    }
+
+    /**
+     * 依据原文：历史记录只存了文档名，这里按名字反查正文。
+     * <p>
+     * 只要求登录：这段资料本来就是当前回答引用的出处，能看见回答就应该能读原文，
+     * 不该再卡 {@code knowledge:view}（学生没有这个权限）。
+     * </p>
+     */
+    @PostMapping("/source-content")
+    public Result<Map<String, Object>> sourceContent(@RequestBody Map<String, String> body) {
+        return Result.success(knowledgeService.previewDocumentByName(body.get("filename")));
     }
 
     @GetMapping("/history")
@@ -298,6 +339,51 @@ public class ChatController {
     }
 
     /**
+     * 批量删除会话（连同它们各自的全部轮次）。
+     * <p>
+     * 用 POST 而不是 DELETE：DELETE 带请求体在部分代理/网关下会被丢掉，
+     * 而勾选列表只能放在 body 里（放 URL 有长度限制，也不该出现在访问日志）。
+     * <p>
+     * 与单条删除一样，{@code user_id} 是硬条件：即使传了别人的 sessionId，
+     * 也只会匹配到 0 行，不会越权删除。
+     */
+    @PostMapping("/sessions/batch-delete")
+    public Result<Map<String, Object>> batchDeleteSessions(@RequestBody(required = false) Map<String, List<String>> body,
+                                                           Authentication authentication) {
+        Long userId = (Long) authentication.getPrincipal();
+
+        List<String> raw = body == null ? null : body.get("sessionIds");
+        if (raw == null || raw.isEmpty()) {
+            return Result.error(400, "没有选中要删除的会话");
+        }
+        List<String> sessionIds = raw.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .distinct()
+                .toList();
+        if (sessionIds.isEmpty()) {
+            return Result.error(400, "没有选中要删除的会话");
+        }
+        if (sessionIds.size() > BATCH_DELETE_LIMIT) {
+            return Result.error(400, "一次最多删除 " + BATCH_DELETE_LIMIT + " 个会话");
+        }
+
+        int turns = chatHistoryMapper.delete(new LambdaQueryWrapper<ChatHistory>()
+                .eq(ChatHistory::getUserId, userId)
+                .in(ChatHistory::getSessionId, sessionIds));
+        if (turns == 0) {
+            return Result.error(404, "选中的会话都不存在或已被删除");
+        }
+
+        log.info("用户 {} 批量删除 {} 个会话，共 {} 轮", userId, sessionIds.size(), turns);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("sessions", sessionIds.size());
+        data.put("turns", turns);
+        return Result.success(data);
+    }
+
+    /**
      * 重新生成 / 修改问题重问后的旧记录清理。
      * <p>
      * 三个安全点：只删自己的记录；新记录已经落库才执行；新旧 ID 相同就跳过
@@ -320,7 +406,8 @@ public class ChatController {
         }
     }
 
-    private void send(SseEmitter emitter, AtomicBoolean closed, String event, Object payload) {        if (closed.get()) {
+    private void send(SseEmitter emitter, AtomicBoolean closed, String event, Object payload) {
+        if (closed.get()) {
             return;
         }
         try {
@@ -330,6 +417,21 @@ public class ChatController {
         } catch (IOException | IllegalStateException e) {
             // 客户端已断开，停止后续推送
             closed.set(true);
+        }
+    }
+
+    /**
+     * 触发 service 注册的取消回调。
+     * 回调可能还没注册（请求刚进来就超时），也可能被重复触发，都要容忍。
+     */
+    private static void fireCancel(AtomicReference<Runnable> cancelRef) {
+        Runnable handler = cancelRef.get();
+        if (handler != null) {
+            try {
+                handler.run();
+            } catch (Exception ignored) {
+                // 取消本身失败不该影响连接关闭
+            }
         }
     }
 }

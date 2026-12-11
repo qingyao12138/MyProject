@@ -14,6 +14,11 @@ export function getChatHistory(page = 1, size = 20, keyword = '') {
   return request.get('/chat/history', { params })
 }
 
+/** 依据原文：历史记录只有文档名，按名字反查正文 */
+export function getSourceContent(filename) {
+  return request.post('/chat/source-content', { filename })
+}
+
 /** 取某个会话的全部轮次 */
 export function getSession(sessionId) {
   return request.get(`/chat/session/${sessionId}`)
@@ -27,6 +32,14 @@ export function renameSession(sessionId, title) {
 /** 删除会话及其全部轮次（评价记录随外键级联删除） */
 export function deleteSession(sessionId) {
   return request.delete(`/chat/session/${sessionId}`)
+}
+
+/**
+ * 批量删除会话（每条勾选记录代表一个会话）。
+ * 用 POST 而不是 DELETE：勾选列表只能放请求体，老代理会丢掉 DELETE 的 body。
+ */
+export function deleteSessions(sessionIds) {
+  return request.post('/chat/sessions/batch-delete', { sessionIds })
 }
 
 /**

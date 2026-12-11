@@ -1,25 +1,26 @@
 <template>
   <AuthShell>
     <div class="form-head">
-      <h2>登录工作台</h2>
-      <p class="form-sub">使用学号或管理员账号进入</p>
+      <h2>登录</h2>
     </div>
 
     <el-form ref="formRef" :model="form" :rules="rules" label-width="0" class="auth-form">
       <el-form-item prop="username">
+        <label class="field-label">用户名 / 学号</label>
         <el-input
           v-model="form.username"
-          placeholder="用户名 / 学号"
+          placeholder="请输入"
           prefix-icon="User"
           size="large"
         />
       </el-form-item>
 
       <el-form-item prop="password">
+        <label class="field-label">密码</label>
         <el-input
           v-model="form.password"
           type="password"
-          placeholder="登录密码"
+          placeholder="请输入"
           prefix-icon="Lock"
           size="large"
           show-password
@@ -43,14 +44,6 @@
       </div>
     </el-form>
 
-    <div class="demo">
-      <span class="demo-label">演示账号</span>
-      <button type="button" class="demo-btn" @click="fillDemo('zhangsan')">
-        学生 · zhangsan
-      </button>
-      <span class="demo-pwd">密码 123456</span>
-      <span class="demo-hint">管理员密码由部署时生成，不在此展示</span>
-    </div>
   </AuthShell>
 </template>
 
@@ -102,41 +95,36 @@ async function handleLogin() {
 
 <style scoped>
 .form-head {
-  margin-bottom: 28px;
+  margin-bottom: 26px;
 }
 
 .form-head h2 {
-  font-size: 27px;
-  font-weight: 600;
+  font-size: 28px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 
-.form-sub {
-  margin-top: 7px;
-  font-size: 13px;
-  color: var(--ink-3);
-}
 
 .auth-form :deep(.el-form-item) {
-  margin-bottom: 16px;
+  margin-bottom: var(--s-4);
 }
 
 .auth-form :deep(.el-input__wrapper) {
   padding: 4px 12px;
-  border-radius: 10px;
+  border-radius: var(--r-sm);
 }
 
 .submit {
   width: 100%;
-  height: 44px;
+  height: 46px;
   margin-top: 4px;
-  font-size: 14.5px;
-  letter-spacing: 0.02em;
+  font-size: var(--t-body);
 }
 
 .form-link {
-  margin-top: 18px;
+  margin-top: var(--s-4);
   text-align: center;
-  font-size: 13px;
+  font-size: var(--t-small);
   color: var(--ink-3);
 }
 
@@ -151,55 +139,26 @@ async function handleLogin() {
   border-bottom-color: var(--brand);
 }
 
-.demo {
-  margin-top: 30px;
-  padding-top: 18px;
-  border-top: 1px dashed var(--line-strong);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
 
-.demo-label {
+
+
+
+
+
+
+.field-label {
+  display: block;
   width: 100%;
-  font-size: 12px;
-  color: var(--ink-3);
-  margin-bottom: 2px;
-}
-
-.demo-hint {
-  width: 100%;
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
-.demo-btn {
-  height: 28px;
-  padding: 0 11px;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  background: var(--surface);
+  margin-bottom: 6px;
+  font-size: var(--t-label);
   color: var(--ink-2);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
 }
 
-.demo-btn:hover {
-  border-color: var(--brand);
-  background: var(--brand-soft);
-  color: var(--brand-deep);
-}
-
-.demo-btn:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.demo-pwd {
-  font-size: 12px;
-  color: var(--ink-3);
+.field-label {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  font-size: var(--t-label);
+  color: var(--ink-2);
 }
 </style>

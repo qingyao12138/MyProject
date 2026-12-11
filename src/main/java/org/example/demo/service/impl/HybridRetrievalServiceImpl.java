@@ -351,7 +351,14 @@ public class HybridRetrievalServiceImpl implements RetrievalService {
         if (!useModel(config, mode) || pool.isEmpty()) {
             return null;
         }
-        int poolSize = Math.max(config.getRerank().getPoolSize(), properties.getTopK());
+        int configuredPool = config.getRerank().getPoolSize();
+        if (leanMode(mode)) {
+            // 自适应检索的轻链路：简单问题把重排候选收缩到 liteRerankPool。
+            // 神经重排耗时随候选数增长，这一步直接决定短问句的等待时间；
+            // 收缩后仍保留足够冗余，防止唯一正确块被挡在重排门外
+            configuredPool = Math.min(configuredPool, properties.getAdaptive().getLiteRerankPool());
+        }
+        int poolSize = Math.max(configuredPool, properties.getTopK());
         int quota = titleApplies(query, config.getTitle()) ? Math.max(0, config.getTitle().getQuota()) : 0;
 
         // 先按融合分折叠一次：历年同名通知会挤占重排名额，导致最新那版连重排都进不去
@@ -643,6 +650,19 @@ public class HybridRetrievalServiceImpl implements RetrievalService {
         }
         String normalized = mode.trim().toLowerCase();
         return normalized.equals("nosummary") || normalized.equals("nosum") || normalized.equals("no-summary");
+    }
+
+    /**
+     * 轻链路模式：简单问题用。当前与「关摘要通道」同义——摘要通道是文档级粗筛，
+     * 单点事实问题用块级召回就够；同时收缩重排候选池。留成独立方法是为了以后
+     * 轻链路再加别的降耗手段时，判定点只有这一处。
+     */
+    private static boolean leanMode(String mode) {
+        if (mode == null || mode.isBlank()) {
+            return false;
+        }
+        String normalized = mode.trim().toLowerCase();
+        return normalized.equals("lean") || normalized.equals("lite") || noSummary(normalized);
     }
 
     private boolean useTsvIndex(RagProperties.Hybrid config, String mode) {

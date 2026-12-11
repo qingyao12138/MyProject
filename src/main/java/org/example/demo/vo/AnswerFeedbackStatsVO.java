@@ -57,5 +57,11 @@ public class AnswerFeedbackStatsVO {
         private String reasons;
         private String comments;
         private LocalDateTime lastTime;
+
+        /** 已转成的待解答单 id；null = 还没转，前端显示「转待办」按钮 */
+        private Long pendingId;
+
+        /** 待解答单状态：0=待解答，1=已解答（已补录知识库）；null = 未转 */
+        private Integer pendingStatus;
     }
 }

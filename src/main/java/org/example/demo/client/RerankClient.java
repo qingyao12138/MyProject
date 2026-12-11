@@ -17,6 +17,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * bge-reranker 重排服务的客户端。
@@ -32,9 +35,24 @@ import java.util.Map;
 public class RerankClient {
 
     /**
-     * 熔断时长：失败后这段时间内直接走降级逻辑
+     * 熔断时长：连续失败达到阈值后，这段时间内直接走降级逻辑
      */
-    private static final long CIRCUIT_OPEN_MS = 30_000L;
+    private static final long CIRCUIT_OPEN_MS = 10_000L;
+
+    /**
+     * 连续失败几次才熔断。单次超时可能只是 CPU 抖动，
+     * 一失败就封 30 秒会让并发下所有请求都吃到降级（压测里出现过）。
+     */
+    private static final int FAIL_THRESHOLD = 2;
+
+    /**
+     * 同时允许几个重排请求打到重排服务。
+     * 重排服务是单进程 ONNX（CPU 推理），并发打太多只会互相抢核、
+     * 每个请求都变慢然后一起超时——压测并发 8 时正是这样降级的。
+     * 这里排在客户端做，第四条起最多等 3 秒，等不到就本次降级，不拖垮问答。
+     */
+    private static final int MAX_CONCURRENT = 4;
+    private static final long QUEUE_WAIT_MS = 5_000L;
 
     private final RagProperties properties;
     private final ObjectMapper objectMapper;
@@ -42,6 +60,9 @@ public class RerankClient {
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofMillis(1000))
             .build();
+
+    private final Semaphore permits = new Semaphore(MAX_CONCURRENT, true);
+    private final AtomicInteger consecutiveFailures = new AtomicInteger();
 
     private volatile long circuitOpenUntil = 0L;
     private volatile boolean warned = false;
@@ -65,7 +86,15 @@ public class RerankClient {
         }
         RagProperties.Rerank config = properties.getHybrid().getRerank();
 
+        boolean acquired = false;
         try {
+            // 排队拿许可：拿不到只影响本次（降级），不算服务故障，不进熔断计数
+            acquired = permits.tryAcquire(QUEUE_WAIT_MS, TimeUnit.MILLISECONDS);
+            if (!acquired) {
+                log.warn("重排排队超过 {}ms，本次降级为特征重排", QUEUE_WAIT_MS);
+                return null;
+            }
+
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("query", query);
             payload.put("documents", documents);
@@ -92,12 +121,24 @@ public class RerankClient {
                     scores.set(index, item.path("score").asDouble());
                 }
             }
+            consecutiveFailures.set(0);
             warned = false;
             return scores;
-        } catch (Exception e) {
-            openCircuit();
-            log.warn("重排服务调用失败，本次降级为特征重排：{}", e.toString());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return null;
+        } catch (Exception e) {
+            // 只有真正的调用失败才计数；连续失败达到阈值才熔断
+            if (consecutiveFailures.incrementAndGet() >= FAIL_THRESHOLD) {
+                openCircuit();
+            }
+            log.warn("重排服务调用失败，本次降级为特征重排（连续失败 {} 次）：{}",
+                    consecutiveFailures.get(), e.toString());
+            return null;
+        } finally {
+            if (acquired) {
+                permits.release();
+            }
         }
     }
 

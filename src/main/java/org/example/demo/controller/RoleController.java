@@ -20,8 +20,8 @@ import java.util.List;
 /**
  * 角色目录维护。
  * <p>
- * 读：有 user:manage 或 permission:manage 都能看（用户管理页要拿角色下拉）；
- * 写：只有 permission:manage——角色决定一整批人的能力，和改权限是同一层级的事。
+ * 读：有 role:manage / permission:manage / user:view 都能看（用户管理页要拿角色下拉）；
+ * 写：只有 role:manage——角色决定一整批人的能力，所以和「改某个角色的权限矩阵」分开授权。
  */
 @RestController
 @RequestMapping("/api/admin/roles")

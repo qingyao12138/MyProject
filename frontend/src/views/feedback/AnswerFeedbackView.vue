@@ -3,7 +3,6 @@
     <header class="page-head">
       <div>
         <h2 class="head-title">评价看板</h2>
-        <p class="head-sub">回答的赞与踩，看满意度与知识缺口</p>
       </div>
 
       <div class="panel-actions">
@@ -16,22 +15,18 @@
       <div class="stat-card">
         <span class="stat-k">总评价</span>
         <span class="stat-v">{{ stats.total ?? '—' }}</span>
-        <span class="stat-note">每条回答每人只计一次</span>
       </div>
       <div class="stat-card is-good">
         <span class="stat-k">有帮助</span>
         <span class="stat-v">{{ stats.good ?? '—' }}</span>
-        <span class="stat-note">点了「有帮助」的次数</span>
       </div>
       <div class="stat-card is-bad">
         <span class="stat-k">没帮助</span>
         <span class="stat-v">{{ stats.bad ?? '—' }}</span>
-        <span class="stat-note">点了「没帮助」的次数</span>
       </div>
       <div class="stat-card is-rate">
         <span class="stat-k">满意度</span>
         <span class="stat-v">{{ stats.satisfaction == null ? '—' : stats.satisfaction + '%' }}</span>
-        <span class="stat-note">有帮助 ÷ 总评价</span>
       </div>
     </section>
 
@@ -85,7 +80,6 @@
           知识库缺口清单
           <small>{{ gaps.length }} 类问题</small>
         </span>
-        <span class="panel-hint">同一问题按去标点后的文本归并，次数越多越该优先补资料</span>
       </div>
 
       <el-table v-if="gaps.length" :data="gaps" v-loading="loading">
@@ -97,12 +91,19 @@
           </template>
         </el-table-column>
         <el-table-column prop="reasons" label="主要原因" width="150" show-overflow-tooltip />
-        <el-table-column prop="comments" label="用户补充" min-width="200" show-overflow-tooltip>
+        <el-table-column prop="comments" label="用户补充" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">{{ row.comments || '—' }}</template>
         </el-table-column>
         <el-table-column label="最近一次" width="150">
           <template #default="{ row }">
             <span class="mono time">{{ formatTime(row.lastTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="处理状态" width="112" fixed="right">
+          <template #default="{ row }">
+            <el-tag v-if="row.pendingStatus === 1" type="success" size="small">已补录</el-tag>
+            <el-tag v-else-if="row.pendingStatus === 0" type="warning" size="small">待答疑</el-tag>
+            <el-button v-else link type="primary" size="small" @click="promote(row)">转待办</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -141,7 +142,8 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { getAnswerFeedbackGaps, getAnswerFeedbackRecent, getAnswerFeedbackStats } from '../../api/feedback'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getAnswerFeedbackGaps, getAnswerFeedbackRecent, getAnswerFeedbackStats, promoteGap } from '../../api/feedback'
 
 const loading = ref(false)
 const stats = ref({})
@@ -172,6 +174,34 @@ async function fetchAll() {
 }
 
 const maxReason = computed(() => Math.max(1, ...(stats.value.byReason || []).map((r) => r.total)))
+
+/**
+ * 把一条缺口转成待解答问题，进入部门答疑流转。
+ * 部门管理员回答后，答案会自动切块入库，这类问题下次就能命中——
+ * 这是「踩 → 缺口 → 补录 → 重新可答」闭环的入口。
+ */
+async function promote(row) {
+  try {
+    await ElMessageBox.confirm(
+      `把「${row.question}」转成待解答问题，进入部门答疑公共池。管理员回答后会自动补录进知识库。`,
+      '转待办',
+      { confirmButtonText: '转待办', cancelButtonText: '取消', type: 'info' }
+    )
+  } catch {
+    return
+  }
+  try {
+    const res = await promoteGap(row.question)
+    if (res?.data) {
+      ElMessage.success('已转入待解答公共池')
+    } else {
+      ElMessage.info('同类问题已在流转中，未重复创建')
+    }
+    await fetchAll()
+  } catch (error) {
+    ElMessage.error(error?.message || '转待办失败，请稍后重试')
+  }
+}
 
 function reasonWidth(count) {
   return Math.round((count / maxReason.value) * 100) + '%'
@@ -227,8 +257,8 @@ function formatTime(time) {
 
 .stat-v {
   font-family: var(--font-mono);
-  font-size: 26px;
-  font-weight: 600;
+  font-size: 28px;
+  font-weight: 500;
   color: #234a3e;
   line-height: 1.1;
 }
@@ -271,7 +301,7 @@ function formatTime(time) {
 .level-name {
   font-size: 13px;
   color: #2f3b35;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .level-num {
@@ -284,7 +314,7 @@ function formatTime(time) {
   font-family: var(--font-mono);
   font-size: 12.5px;
   color: var(--brand);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .bar {
@@ -298,12 +328,12 @@ function formatTime(time) {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #4c9b7f, #2e7a63);
-  transition: width 0.4s ease;
+  background: var(--brand);
+  transition: width 0.4s var(--ease);
 }
 
 .bar-fill.is-warn {
-  background: linear-gradient(90deg, #d99070, #b8563f);
+  background: var(--accent);
 }
 
 .reason-row {

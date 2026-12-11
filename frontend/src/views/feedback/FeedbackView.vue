@@ -3,10 +3,9 @@
     <header class="page-head">
       <div>
         <h2 class="head-title">意见反馈</h2>
-        <p class="head-sub">用户反馈的问题与处理状态</p>
       </div>
 
-      <div class="panel-actions">
+      <div v-if="canSubmit" class="panel-actions">
         <el-button type="primary" @click="showSubmitDialog">
           <el-icon class="btn-icon"><EditPen /></el-icon>
           提交反馈
@@ -53,7 +52,9 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="150" align="right">
+        <!-- 「处理/忽略」是运营动作：没有 feedback:handle 的人不该看到，
+             否则普通用户在自己的反馈上也能点到，一点就是 403 -->
+        <el-table-column v-if="canHandle" label="操作" width="150" align="right">
           <template #default="{ row }">
             <div class="row-actions">
               <el-button
@@ -100,10 +101,16 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { EditPen } from '@element-plus/icons-vue'
 import { getFeedbackList, submitFeedback, handleFeedback as handleFeedbackApi } from '../../api/feedback'
+import { useUserStore } from '../../stores/user'
+
+const userStore = useUserStore()
+// 提交与处理是两个权限点：普通用户只有 submit，运营才有 handle
+const canSubmit = computed(() => userStore.has('feedback:submit'))
+const canHandle = computed(() => userStore.has('feedback:handle'))
 
 const loading = ref(false)
 const feedbackList = ref([])

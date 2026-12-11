@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   getDepartments, createDepartment, updateDepartment,
@@ -7,6 +7,13 @@ import {
   getDepartmentAccounts, getDepartmentCandidates,
   bindDepartmentAccount, unbindDepartmentAccount
 } from '../../api/department'
+import { useUserStore } from '../../stores/user'
+
+// 部门页承载三种能力，按钮按权限点显示（后端同路径上还会再拦一次）
+const userStore = useUserStore()
+const canManageDept = computed(() => userStore.has('dept:manage'))
+const canEditMembers = computed(() => userStore.hasAny('dept:member', 'dept:manage'))
+const canViewMembers = computed(() => userStore.hasAny('dept:view', 'dept:member', 'dept:manage'))
 
 const loading = ref(false)
 const list = ref([])
@@ -29,6 +36,29 @@ const CATEGORY_TAG = {
   PARTY: 'danger', ADMIN: 'primary', TEACHING: 'success',
   SUPPORT: 'warning', AFFILIATED: 'info', ENTERPRISE: 'info'
 }
+// 侧栏小圆点颜色，与标签色系保持一致
+const CATEGORY_COLOR = {
+  PARTY: '#c0554d', ADMIN: '#2f6fb3', TEACHING: '#2f8f5b',
+  SUPPORT: '#b7791f', AFFILIATED: '#7b8794', ENTERPRISE: '#7b8794'
+}
+
+// 左侧机构分类栏：默认「全部」，点某一类只看该类的部门
+const activeCategory = ref('ALL')
+const catOf = (row) => row.category || 'ADMIN'
+const categoryCounts = computed(() => {
+  const m = { ALL: list.value.length }
+  for (const c of CATEGORIES) m[c.code] = 0
+  for (const row of list.value) {
+    const code = catOf(row)
+    m[code] = (m[code] || 0) + 1
+  }
+  return m
+})
+const filteredList = computed(() =>
+  activeCategory.value === 'ALL'
+    ? list.value
+    : list.value.filter((row) => catOf(row) === activeCategory.value)
+)
 
 const adminDialog = ref(false)
 const adminForm = ref({ deptId: null, deptName: '', username: '', password: '' })
@@ -83,6 +113,8 @@ async function saveDept() {
     } else {
       await createDepartment(deptForm.value)
       ElMessage.success('部门已创建')
+      // 新建后切到它所属的分类，否则在别的分类下会“建完却看不到”
+      activeCategory.value = deptForm.value.category
     }
     deptDialog.value = false
     await fetchList()
@@ -211,24 +243,59 @@ onMounted(fetchList)
     <div class="page-head">
       <div>
         <h2 class="head-title">部门管理</h2>
-        <p class="head-sub">为每个部门设置管理员与联系方式</p>
       </div>
-      <el-button type="primary" @click="openCreate">新建部门</el-button>
+      <el-button v-if="canManageDept" type="primary" @click="openCreate">新建部门</el-button>
     </div>
 
-    <el-table :data="list" v-loading="loading" class="dept-table">
-      <el-table-column label="分类" width="100">
+    <div class="dept-layout">
+      <!-- 左侧大类侧边栏：全部 / 党群 / 行政 / 教学 / 教辅 / 附属 / 企业 -->
+      <aside class="cat-panel">
+        <p class="cat-title">机构分类</p>
+        <button
+          class="cat-item"
+          :class="{ active: activeCategory === 'ALL' }"
+          @click="activeCategory = 'ALL'"
+        >
+          <span class="cat-name">
+            <span class="cat-dot" style="background: var(--ink-3)" />
+            全部部门
+          </span>
+          <span class="cat-count">{{ categoryCounts.ALL }}</span>
+        </button>
+        <button
+          v-for="c in CATEGORIES"
+          :key="c.code"
+          class="cat-item"
+          :class="{ active: activeCategory === c.code, empty: !categoryCounts[c.code] }"
+          @click="activeCategory = c.code"
+        >
+          <span class="cat-name">
+            <span class="cat-dot" :style="{ background: CATEGORY_COLOR[c.code] }" />
+            {{ c.label }}
+          </span>
+          <span class="cat-count">{{ categoryCounts[c.code] }}</span>
+        </button>
+        <p class="cat-foot">分类沿用官网「机构设置」栏目</p>
+      </aside>
+
+      <div class="dept-main">
+        <el-table :data="filteredList" v-loading="loading" class="dept-table"
+                  empty-text="该分类下暂无部门">
+      <!-- 分类不单占一列：部门名前的色点表示大类，悬停显示名称，节省横向空间 -->
+      <el-table-column label="部门" min-width="150">
         <template #default="{ row }">
-          <el-tag :type="CATEGORY_TAG[row.category] || 'info'" size="small" effect="plain">
-            {{ row.categoryLabel || row.category || '未分类' }}
-          </el-tag>
+          <span class="dept-name">
+            <span class="cat-dot"
+                  :style="{ background: CATEGORY_COLOR[catOf(row)] }"
+                  :title="row.categoryLabel || row.category || '未分类'" />
+            {{ row.name }}
+          </span>
         </template>
       </el-table-column>
-      <el-table-column prop="name" label="部门" min-width="160" />
-      <el-table-column prop="contact" label="联系方式" min-width="140">
+      <el-table-column prop="contact" label="联系方式" min-width="100">
         <template #default="{ row }">{{ row.contact || '—' }}</template>
       </el-table-column>
-      <el-table-column label="管理员账号" min-width="160">
+      <el-table-column label="管理员账号" min-width="130">
         <template #default="{ row }">
           <template v-if="row.adminName">
             <span class="mono">{{ row.adminName }}</span>
@@ -237,25 +304,27 @@ onMounted(fetchList)
           <el-tag v-else type="warning" size="small">未创建</el-tag>
         </template>
       </el-table-column>
-      <el-table-column prop="documentCount" label="文档数" width="90" align="center" />
-      <el-table-column prop="pendingCount" label="待解答" width="90" align="center">
+      <!-- 文档数与待解答合成一列：表格横向空间有限，两列窄表格头会折行 -->
+      <el-table-column label="文档 / 待解答" width="120" align="center">
         <template #default="{ row }">
-          <el-badge v-if="row.pendingCount > 0" :value="row.pendingCount" type="danger">
-            <span class="mono">{{ row.pendingCount }}</span>
-          </el-badge>
-          <span v-else class="mono">0</span>
+          <span class="mono">{{ row.documentCount }}</span>
+          <span class="cell-sep">/</span>
+          <span class="mono" :class="{ 'is-warn': row.pendingCount > 0 }">{{ row.pendingCount }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="310" fixed="right">
+      <el-table-column label="操作" width="300" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" :type="row.adminName ? 'default' : 'primary'" plain
+          <!-- 三个权限点各管一件事：部门本身（manage）、成员调整（member）、成员名单（view） -->
+          <el-button v-if="canManageDept" size="small" :type="row.adminName ? 'default' : 'primary'" plain
                      @click="openCreateAdmin(row)">{{ row.adminName ? '加账号' : '建管理员' }}</el-button>
-          <el-button size="small" plain @click="openAccounts(row)">账号</el-button>
-          <el-button size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" type="danger" plain @click="removeDept(row)">删除</el-button>
+          <el-button v-if="canViewMembers" size="small" plain @click="openAccounts(row)">账号</el-button>
+          <el-button v-if="canManageDept" size="small" @click="openEdit(row)">编辑</el-button>
+          <el-button v-if="canManageDept" size="small" type="danger" plain @click="removeDept(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
+      </div>
+    </div>
 
     <el-dialog v-model="deptDialog" :title="deptForm.id ? '编辑部门' : '新建部门'" width="420px">
       <el-form label-width="70px">
@@ -320,7 +389,7 @@ onMounted(fetchList)
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="86" align="center">
+        <el-table-column v-if="canEditMembers" label="操作" width="86" align="center">
           <template #default="{ row }">
             <el-button size="small" text type="danger"
                        :disabled="row.roleName === 'DEPT_ADMIN'"
@@ -329,13 +398,12 @@ onMounted(fetchList)
                          : ''"
                        @click="doUnbind(row)">移出</el-button>
           </template>
-        </el-table-column>
-      </el-table>
+        </el-table-column>      </el-table>
       <p v-if="!accountsLoading && !accounts.length" class="accounts-blank">
         这个部门还没有绑定账号。可以用下面的搜索把已有账号加进来。
       </p>
 
-      <div class="bind-row">
+      <div v-if="canEditMembers" class="bind-row">
         <el-select v-model="selectedCandidate" filterable remote clearable
                    :remote-method="loadCandidates" :loading="candidateLoading"
                    placeholder="搜索账号名，加入本部门" style="flex:1">
@@ -345,7 +413,8 @@ onMounted(fetchList)
         <el-button type="primary" @click="doBind">加入本部门</el-button>
       </div>
       <p class="note" style="margin:8px 0 0">
-        超级管理员不出现在候选里：它是全局视角，不归属任何部门。
+        <template v-if="canEditMembers">超级管理员不出现在候选里：它是全局视角，不归属任何部门。</template>
+        <template v-else>你只能查看成员名单，调整成员需要「调整部门成员」权限。</template>
       </p>
 
       <template #footer>
@@ -356,7 +425,86 @@ onMounted(fetchList)
 </template>
 
 <style scoped>
+.dept-layout { display: flex; gap: 16px; align-items: flex-start; }
+
+/* 左侧机构分类栏 */
+.cat-panel {
+  width: 188px;
+  flex: none;
+  position: sticky;
+  top: 16px;
+  padding: 10px 8px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.cat-title {
+  margin: 0 10px 8px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+.cat-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.cat-item:hover { background: var(--brand-tint); }
+.cat-item.active {
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-weight: 600;
+}
+.cat-item.empty { color: var(--ink-3); }
+.cat-name { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.cat-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.cat-count {
+  min-width: 20px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.cat-item.active .cat-count { color: var(--brand); font-weight: 600; }
+.cat-foot {
+  margin: 8px 10px 2px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+
+.dept-main { flex: 1; min-width: 0; }
 .dept-table { border-radius: 10px; }
+.dept-name { display: inline-flex; align-items: center; gap: 8px; }
+.cell-sep { margin: 0 6px; color: var(--ink-3); }
+.is-warn { color: #c0554d; font-weight: 600; }
+
+/* 窄屏：分类栏变成横向可滚动标签条 */
+@media (max-width: 900px) {
+  .dept-layout { flex-direction: column; }
+  .cat-panel {
+    width: 100%;
+    position: static;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 6px;
+  }
+  .cat-title, .cat-foot { display: none; }
+  .cat-item { width: auto; white-space: nowrap; }
+}
 .mono { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 13px; }
 .more { margin-left: 6px; font-size: 11.5px; color: var(--el-text-color-secondary); }
 .accounts-blank {

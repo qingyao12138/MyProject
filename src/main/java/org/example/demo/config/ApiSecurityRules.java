@@ -55,44 +55,92 @@ public final class ApiSecurityRules {
     }
 
     public static final List<Rule> RULES = List.of(
-            // 权限配置页本身
-            Rule.of("PERM:permission:manage", "/api/admin/permissions/**"),
-            // 权限配置页的「账号权限」标签要选人：只有配置权、没有账号管理权的人也应能读列表
-            // （写入仍归 user:manage，由下一条兜住）
+            // ---------- 账号 / 角色 / 权限：按「看、改、重置密码、配权限」拆开 ----------
+            // 权限点目录：三个标签页都要拿它渲染勾选框，给任一权限即可
             Rule.anyOf(HttpMethod.GET,
-                    new String[]{"PERM:user:manage", "PERM:permission:manage"},
+                    new String[]{"PERM:permission:manage", "PERM:permission:assign", "PERM:role:manage"},
+                    "/api/admin/permissions"),
+            // 角色权限矩阵：只归权限配置
+            Rule.of("PERM:permission:manage", "/api/admin/permissions/roles/**"),
+            // 账号级授权：可以只给某人「调账号权限」，而不给他动角色矩阵
+            Rule.of("PERM:permission:assign", "/api/admin/permissions/users/**"),
+            // 账号列表：用户管理页要看，权限配置页的「账号权限」选人也得看
+            Rule.anyOf(HttpMethod.GET,
+                    new String[]{"PERM:user:view", "PERM:user:manage",
+                            "PERM:user:reset-password", "PERM:permission:assign"},
                     "/api/admin/users", "/api/admin/users/**"),
-            // 角色目录：读给两个管理角色（用户管理页要拿角色下拉）；写只归权限管理
+            // 重置密码单独一个点：能改角色不代表能替别人改登录密码
+            Rule.of(HttpMethod.PUT, "PERM:user:reset-password", "/api/admin/users/*/reset-password"),
+            // 新建账号 / 改角色 / 启用禁用
+            Rule.of("PERM:user:manage", "/api/admin/users/**"),
+            // 角色目录：下拉要读，增删改归 role:manage
             Rule.anyOf(HttpMethod.GET,
-                    new String[]{"PERM:user:manage", "PERM:permission:manage"},
+                    new String[]{"PERM:role:manage", "PERM:permission:manage",
+                            "PERM:user:view", "PERM:user:manage"},
                     "/api/admin/roles", "/api/admin/roles/**"),
-            Rule.of("PERM:permission:manage", "/api/admin/roles/**"),
+            Rule.of("PERM:role:manage", "/api/admin/roles/**"),
             // 数据库接入：独立权限点，默认只授给 ADMIN；必须排在下一条 /api/admin/** 之前
             Rule.of("PERM:integration:manage", "/api/admin/integration/**"),
+            // 兜底：以后新增的 /api/admin 接口默认仍归账号管理
             Rule.of("PERM:user:manage", "/api/admin/**"),
 
-            // 知识库按动作分权：删除 / 上传 / 审核 / 重建索引（破坏力接近删除）/ 查看
+            // 知识库按动作分权：删除 / 上传 / 审核 / 重建索引 / 重算摘要 / 清缓存 / 查看
             Rule.of(HttpMethod.DELETE, "PERM:knowledge:delete", "/api/knowledge/**"),
+            // 批量删除用 POST（DELETE 带 body 各网关支持不一致），归到删除权限
+            Rule.of(HttpMethod.POST, "PERM:knowledge:delete", "/api/knowledge/delete-batch"),
             Rule.of(HttpMethod.POST, "PERM:knowledge:upload", "/api/knowledge/upload"),
+            // 批量导入：目录扫描 + 任务查询/取消，统一归上传权限
+            Rule.of(HttpMethod.POST, "PERM:knowledge:upload", "/api/knowledge/import/**"),
             Rule.of(HttpMethod.PUT, "PERM:knowledge:review", "/api/knowledge/review/**"),
-            Rule.of(HttpMethod.POST, "PERM:knowledge:manage", "/api/knowledge/**"),
-            Rule.of(HttpMethod.GET, "PERM:knowledge:view", "/api/knowledge/**"),
+            Rule.of(HttpMethod.POST, "PERM:knowledge:reindex",
+                    "/api/knowledge/reindex", "/api/knowledge/reindex-terms"),
+            Rule.of(HttpMethod.POST, "PERM:knowledge:summary", "/api/knowledge/summaries/build"),
+            Rule.of(HttpMethod.POST, "PERM:knowledge:cache", "/api/knowledge/cache/clear"),
+            // 检索链路追踪：评测/排障用，单独一个点，默认只有 ADMIN
+            Rule.of(HttpMethod.POST, "PERM:knowledge:trace", "/api/knowledge/trace"),
+            // 知识图谱：重建归"重建索引"，看板与调试查询归"查看知识库"
+            Rule.of(HttpMethod.POST, "PERM:knowledge:reindex", "/api/graph/rebuild"),
+            Rule.anyOf(HttpMethod.GET, new String[]{"PERM:knowledge:view", "PERM:knowledge:reindex"},
+                    "/api/graph/stats"),
+            Rule.anyOf(HttpMethod.POST, new String[]{"PERM:knowledge:view", "PERM:knowledge:reindex"},
+                    "/api/graph/query"),
+            // 列表/详情：只读浏览靠 knowledge:view，但只要有任何一个"能对文档动手"的权限，
+            // 也得能先把列表打开——否则给了「上传资料」却没有页面可进，等于没给
+            Rule.anyOf(HttpMethod.GET,
+                    new String[]{"PERM:knowledge:view", "PERM:knowledge:upload", "PERM:knowledge:review",
+                            "PERM:knowledge:delete", "PERM:knowledge:reindex",
+                            "PERM:knowledge:summary", "PERM:knowledge:cache"},
+                    "/api/knowledge/**"),
 
             // 问答与会话
             Rule.of(HttpMethod.POST, "PERM:chat:ask", "/api/chat/ask", "/api/chat/stream"),
             Rule.of("PERM:chat:history", "/api/chat/history", "/api/chat/session/**"),
+            // 批量删除：和单条删除共用 chat:history。路径用复数 sessions，
+            // 避免被上面 /api/chat/session/** 那条更宽的规则遮蔽（数量级也只在自己名下删）
+            Rule.of(HttpMethod.POST, "PERM:chat:history", "/api/chat/sessions/batch-delete"),
 
-            Rule.of("PERM:memory:view", "/api/memory/**"),
             Rule.of(HttpMethod.GET, "PERM:nav:view", "/api/navigation/**"),
+            Rule.of("PERM:memory:view", "/api/memory/**"),
+            // 缺口转待办是运营动作，必须排在下面 POST /api/feedback/**（学生可提交评价）之前，
+            // 否则学生凭 feedback:submit 也能把问题塞进部门答疑池
+            Rule.of(HttpMethod.POST, "PERM:feedback:handle", "/api/feedback/answer/gaps/promote"),
             Rule.of(HttpMethod.POST, "PERM:feedback:submit", "/api/feedback/**"),
 
-            // 部门清单：读对所有登录用户开放（学生提交待解答时要选部门），写要 dept:manage。
-            // 例外：部门下的账号名单与候选账号属于人事信息，只有部门管理权能看，
-            // 必须排在上面那条通配 GET 之前，否则学生也能拉到全校账号名。
-            Rule.of(HttpMethod.GET, "PERM:dept:manage",
+            // 部门清单：读对所有登录用户开放（学生提交待解答时要选部门）。
+            // 例外：部门下的账号名单与候选账号属于人事信息——看要 dept:view，改要 dept:member，
+            // 都必须排在上面那条通配 GET 之前，否则学生也能拉到全校账号名。
+            Rule.anyOf(HttpMethod.GET,
+                    new String[]{"PERM:dept:view", "PERM:dept:manage"},
                     "/api/departments/*/accounts",
                     "/api/departments/*/accounts/candidates"),
             Rule.loginOnly(HttpMethod.GET, "/api/departments/**"),
+            Rule.anyOf(HttpMethod.PUT,
+                    new String[]{"PERM:dept:member", "PERM:dept:manage"},
+                    "/api/departments/*/accounts/*"),
+            Rule.anyOf(HttpMethod.DELETE,
+                    new String[]{"PERM:dept:member", "PERM:dept:manage"},
+                    "/api/departments/*/accounts/*"),
+            // 部门本身的增删改 + 部门管理员账号
             Rule.of("PERM:dept:manage", "/api/departments/**"),
 
             // 待解答：提交 / 回答 / 列表。
@@ -107,6 +155,8 @@ public final class ApiSecurityRules {
             Rule.of("PERM:system:view", "/api/system/**"),
 
             // 办事导航：查在 chat 那组之外单独给 nav:view，增删改要 nav:manage
+            // 高频问答沉淀的候选卡片和导航是一件事：扫描、审核、上架都归导航维护
+            Rule.of("PERM:nav:manage", "/api/nav-candidates/**"),
             Rule.of(HttpMethod.POST, "PERM:nav:manage", "/api/navigation/**"),
             Rule.of(HttpMethod.PUT, "PERM:nav:manage", "/api/navigation/**"),
             Rule.of(HttpMethod.DELETE, "PERM:nav:manage", "/api/navigation/**"),
@@ -124,6 +174,8 @@ public final class ApiSecurityRules {
             Rule.loginOnly(HttpMethod.POST, "/api/user/**"),
             // 顶栏展示的模型名，取不到也不影响功能
             Rule.loginOnly(HttpMethod.GET, "/api/chat/model-info"),
+            // 依据原文：按文档名反查正文，能看见回答就该能读出处
+            Rule.loginOnly(HttpMethod.POST, "/api/chat/source-content"),
             // 我提过的意见 / 我评过的回答：数据范围在 Service 内按角色过滤
             Rule.loginOnly(HttpMethod.GET, "/api/feedback/list"),
             Rule.loginOnly(HttpMethod.GET, "/api/feedback/answer/mine")

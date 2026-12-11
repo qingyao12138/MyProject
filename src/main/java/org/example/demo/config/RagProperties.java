@@ -81,6 +81,82 @@ public class RagProperties {
      */
     private Model model = new Model();
 
+    /**
+     * 自适应检索：按问题复杂度选择检索深度。
+     * <p>
+     * 校园问答里大半是「图书馆几点开门」这类单点事实，走完整链路（摘要通道 + 20 条候选
+     * 神经重排）属于用牛刀杀鸡；而少数比较/多诉求的长问句才真正需要全套。分级只做规则判定，
+     * 不调模型，判错也只影响"多花一点还是少花一点算力"，不会答错。
+     */
+    private Adaptive adaptive = new Adaptive();
+
+    /**
+     * 校园轻量知识图谱（GraphRAG）。作为检索的补充通道：问句里点名的实体，
+     * 沿关系边找一跳，把关联事实拼进上下文。查不到就返回空，不影响主链路。
+     */
+    private Graph graph = new Graph();
+
+    @Data
+    public static class Graph {
+
+        /**
+         * 总开关。关闭后图谱不参与问答，行为与改造前一致
+         */
+        private boolean enabled = true;
+
+        /**
+         * 一次最多匹配几个实体。多了会把上下文塞满无关边
+         */
+        private int maxMatched = 6;
+
+        /**
+         * 一次最多带出几条关系事实
+         */
+        private int maxEdges = 16;
+
+        /**
+         * 图谱事实拼进上下文的行数上限
+         */
+        private int maxContextLines = 12;
+
+        /**
+         * 可选的结构化数据目录（课表 / 考试 CSV）。容器内默认挂到 /import/student；
+         * 目录不存在时只从数据库构图谱（部门、导航、文档归属），不报错。
+         */
+        private String dataDir = "/import/student";
+    }
+
+    @Data
+    public static class Adaptive {
+
+        /**
+         * 总开关。关闭后所有问题走 MEDIUM，行为与改造前完全一致，便于 A/B
+         */
+        private boolean enabled = true;
+
+        /**
+         * 判为「简单」的字数上限。超过就至少是 MEDIUM。
+         * <p>
+         * 16 字覆盖「图书馆几点开门」「补办校园卡多少钱」这类单点事实；
+         * 再长往往带了限定条件（哪个校区、哪一年、什么情况），需要更全的召回。
+         */
+        private int simpleMaxChars = 16;
+
+        /**
+         * 判为「复杂」的字数下限。到了这个长度，限定条件多，直接上完整链路
+         */
+        private int complexMinChars = 30;
+
+        /**
+         * 简单问题的重排候选池上限。
+         * <p>
+         * 神经重排是检索里最贵的一段（实测中位 3.3 秒），耗时随候选数增长。
+         * 简单问题答案通常就在前几条，把候选从 20 收到 12 能明显缩短等待，
+         * 又保留足够的冗余防止唯一正确块被漏掉。
+         */
+        private int liteRerankPool = 12;
+    }
+
     @Data
     public static class Ocr {
 
@@ -140,6 +216,28 @@ public class RagProperties {
          * 条目上限。一次问答最多产生 16 个候选块，几百条足够覆盖真实问题量级
          */
         private int maxEntries = 256;
+
+        /**
+         * 语义缓存开关：字面不同、意思相同的问题复用答案（如「图书馆几点开门」与
+         * 「图书馆开放时间」）。需要额外算一次问题向量，但能跳过整条 20 秒的生成链路。
+         */
+        private boolean semanticEnabled = true;
+
+        /**
+         * 语义命中的余弦阈值。0.92 是实测折中：同义改写通常 0.90~0.96，
+         * 而「校园卡补办」与「毕业证补办」这类只差主体的问句约 0.80~0.88，不会误配。
+         */
+        private double semanticThreshold = 0.92;
+
+        /**
+         * 语义条目 TTL（秒）。与答案缓存同量级，知识库变更会主动清空
+         */
+        private int semanticTtlSeconds = 180;
+
+        /**
+         * 语义条目上限。每条 1024 维向量约 4KB，512 条约 2MB
+         */
+        private int semanticMaxEntries = 512;
     }
 
     @Data

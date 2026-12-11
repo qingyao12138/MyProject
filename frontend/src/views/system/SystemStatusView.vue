@@ -3,7 +3,6 @@
     <header class="page-head">
       <div>
         <h2 class="head-title">系统状态</h2>
-        <p class="head-sub">依赖健康与运行状态</p>
       </div>
       <div class="head-actions">
         <span class="mono refresh-note">{{ lastRefresh }}</span>
@@ -333,10 +332,10 @@ onUnmounted(() => {
 
 .metric-label {
   display: block;
-  font-size: 9.5px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: #a3aca6;
+  font-size: var(--t-label);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-3);
 }
 
 .metric-value {

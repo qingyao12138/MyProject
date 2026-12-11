@@ -34,6 +34,14 @@ export function getAnswerFeedbackGaps() {
   return request.get('/feedback/answer/gaps')
 }
 
+/**
+ * 把一个知识缺口转成待解答单（进入部门答疑流转）。
+ * 返回 true=新建成功，false=同类问题已在流转中。
+ */
+export function promoteGap(question, departmentId = null) {
+  return request.post('/feedback/answer/gaps/promote', { question, departmentId })
+}
+
 /** 最近评价明细（管理员） */
 export function getAnswerFeedbackRecent(rating = -1, limit = 50) {
   return request.get('/feedback/answer/recent', { params: { rating, limit } })

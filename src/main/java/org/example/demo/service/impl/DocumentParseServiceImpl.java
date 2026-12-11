@@ -95,6 +95,27 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
             "^第[一二三四五六七八九十百零〇0-9]{1,4}条\\s*\\S*.*$");
 
     /**
+     * markdown 标题行，且行内自带正文，如「* ### 王长顺 党委书记 陕西乾县人，…」。
+     * <p>
+     * 这类条目本身就是一条完整信息（一个人、一项配置、一个要点），行内已含姓名/职务/简介，
+     * 必须独立成块。否则相邻条目会被当成普通正文累积进同一块——《现任领导》里
+     * 王长顺那一长串履历（286 字）把李佼瑞（校长，78 字）挤到块尾，
+     * 问「校长是谁」时这块的语义主体是「党委书记王长顺」，排不过满篇「副校长」的块，
+     * 加上重排只看得到块开头的 512 token，答案在块尾直接丢失。
+     * <p>
+     * 只用长度门槛（≥40 字）区分「自带正文的条目」与「纯导航标题」：
+     * 「### 学校简介」这种十几字的目录项没有正文，维持原样与相邻正文合并，
+     * 不会因为被切成碎块而被最小块长过滤掉。
+     */
+    private static final Pattern MARKDOWN_ENTRY_PATTERN = Pattern.compile(
+            "^\\*?\\s*#{1,6}\\s+\\S.*$");
+
+    /**
+     * 自带正文的 markdown 条目最短长度：低于这个值当作普通标题，跟随后续正文
+     */
+    private static final int MARKDOWN_ENTRY_MIN_LEN = 40;
+
+    /**
      * 递归切分的分隔符优先级：从「最像语义边界」到「只能硬切」。
      * <p>
      * 逐级尝试，某一级切出来的片段仍然超长，就对那一段用下一级再切，最后一级是空串——
@@ -673,6 +694,7 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
         StringBuilder buffer = new StringBuilder();
         String chapter = null;
         boolean sawClause = false;
+        int mdEntries = 0;
 
         for (String segment : segments) {
             String firstLine = firstLineOf(segment);
@@ -693,6 +715,18 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
                 continue;
             }
 
+            // 自带正文的 markdown 条目（「* ### 王长顺 党委书记 …」）是天然边界：
+            // 它是完整的一条信息，与前后的条目语义独立，必须先落块再起新块，
+            // 否则长条目会把相邻条目挤进同一块、语义被长条目主导（见 MARKDOWN_ENTRY_PATTERN）
+            if (MARKDOWN_ENTRY_PATTERN.matcher(firstLine).matches()
+                    && segment.length() >= MARKDOWN_ENTRY_MIN_LEN) {
+                sawClause = true;
+                mdEntries++;
+                flush(chunks, buffer, chapter, title);
+                buffer.append(segment).append('\n');
+                continue;
+            }
+
             if (CHAPTER_PATTERN.matcher(firstLine).matches()) {
                 flush(chunks, buffer, chapter, title);
                 chapter = firstLine;
@@ -708,6 +742,8 @@ public class DocumentParseServiceImpl implements org.example.demo.service.Docume
         flush(chunks, buffer, chapter, title);
 
         // 条文和表格一个都没识别到，说明不是结构化文档
+        log.info("结构化切分：分段{}，markdown条目{}，条文/表格命中={}，产出块{}",
+                segments.size(), mdEntries, sawClause, chunks.size());
         return sawClause ? chunks : List.of();
     }
 

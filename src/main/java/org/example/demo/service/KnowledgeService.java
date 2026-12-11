@@ -15,7 +15,17 @@ public interface KnowledgeService {
      *
      * @param source 资料出处，如「用户上传」「官网抓取」；为空时按用户上传处理
      */
-    void uploadDocument(MultipartFile file, Long uploaderId, String source);
+    /**
+     * 上传并入库，返回新文档 id。
+     * <p>
+     * {@code autoApprove} 为 true 时直接置为「已发布」——批量导入清洗过的语料用它。
+     * 注意：置为已发布不等于可检索，分块向量要等「重建索引」才生成。
+     */
+    Long uploadDocument(MultipartFile file, Long uploaderId, String source, boolean autoApprove);
+
+    default Long uploadDocument(MultipartFile file, Long uploaderId, String source) {
+        return uploadDocument(file, uploaderId, source, false);
+    }
 
     /**
      * 把一段纯文本直接入库并向量化（部门答疑的回答沉淀用）。
@@ -60,6 +70,36 @@ public interface KnowledgeService {
      * 删除文档
      */
     void deleteDocument(Long documentId, Long operatorId, String role);
+
+    /**
+     * 批量删除文档（管理端多选后一次清理）。
+     * <p>
+     * 与单条删除的区别只在「一次处理多个」：逐条独立校验权限与清理，
+     * 某一条越权或不存在不影响其余，最后返回成功/失败统计，前端据此提示。
+     *
+     * @return {@code deleted} 成功条数、{@code failed} 失败明细（id + 原因）、
+     *         {@code total} 请求条数
+     */
+    Map<String, Object> deleteDocuments(List<Long> documentIds, Long operatorId, String role);
+
+    /**
+     * 读取文档正文（管理端「点开阅读」用）。
+     * <p>
+     * 正文按分块顺序拼回来：分块就是入库时切好的原文，不再单独存一份全文，
+     * 避免同一份内容两处不一致。超长文档只返回前若干字符，由 {@code truncated} 标记告知。
+     *
+     * @return filename / source / status / createTime / content / chunkCount / truncated
+     */
+    Map<String, Object> previewDocument(Long documentId, Long operatorId, String role);
+
+    /**
+     * 按文件名取正文，供问答页的「依据原文」补读。
+     * <p>
+     * 历史记录里只存了逗号分隔的文档名（没有 id，也没有正文），点开依据时用它反查。
+     * 不做部门范围校验：这条资料本来就是该回答引用的出处，能看见回答就能读原文。
+     * 同名多篇取最新一篇已发布的。
+     */
+    Map<String, Object> previewDocumentByName(String filename);
 
     /**
      * 全量重建分块向量。

@@ -33,13 +33,28 @@ const routes = [
         path: 'chat/history',
         name: 'ChatHistory',
         component: () => import('../views/chat/ChatHistory.vue'),
-        meta: { title: '问答历史' }
+        meta: { title: '问答历史', requiresPerm: 'chat:history' }
       },
       {
         path: 'knowledge',
         name: 'Knowledge',
         component: () => import('../views/knowledge/KnowledgeView.vue'),
-        meta: { title: '知识库管理', requiresPerm: 'knowledge:view' }
+        // 能看（view）、能传（upload）、能审（review）、能删（delete）、能做运维，
+        // 任一条都得进得来——只给「上传资料」的人也要有页面可用
+        meta: {
+          title: '知识库管理',
+          requiresPerm: [
+            'knowledge:view', 'knowledge:upload', 'knowledge:review', 'knowledge:delete',
+            'knowledge:reindex', 'knowledge:summary', 'knowledge:cache', 'knowledge:trace'
+          ]
+        }
+      },
+      {
+        path: 'graph',
+        name: 'KnowledgeGraph',
+        component: () => import('../views/knowledge/GraphView.vue'),
+        // 图谱看板归知识库：能看知识库或能重建索引都能进
+        meta: { title: '知识图谱', requiresPerm: ['knowledge:view', 'knowledge:reindex'] }
       },
       {
         path: 'pending',
@@ -51,31 +66,40 @@ const routes = [
         path: 'departments',
         name: 'Departments',
         component: () => import('../views/departments/DepartmentView.vue'),
-        meta: { title: '部门管理', requiresPerm: 'dept:manage' }
+        // 能看成员名单（dept:view）、能改成员（dept:member）、能改部门本身（dept:manage）都能进
+        meta: { title: '部门管理', requiresPerm: ['dept:view', 'dept:member', 'dept:manage'] }
       },
       {
         path: 'users',
         name: 'Users',
         component: () => import('../views/system/UserManageView.vue'),
-        meta: { title: '用户管理', requiresPerm: 'user:manage' }
+        meta: {
+          title: '用户管理',
+          requiresPerm: ['user:view', 'user:manage', 'user:reset-password']
+        }
       },
       {
         path: 'permissions',
         name: 'Permissions',
         component: () => import('../views/system/PermissionView.vue'),
-        meta: { title: '权限配置', requiresPerm: 'permission:manage' }
+        // 三个标签页各有各的权限点，有任意一个就能进（页内再按点隐藏无权的标签）
+        meta: {
+          title: '权限配置',
+          requiresPerm: ['permission:manage', 'permission:assign', 'role:manage']
+        }
       },
       {
         path: 'navigation',
         name: 'Navigation',
         component: () => import('../views/navigation/NavigationView.vue'),
-        meta: { title: '办事导航' }
+        // 看导航（nav:view）与维护导航（nav:manage）都能进，页内再按点显示新增/删除
+        meta: { title: '办事导航', requiresPerm: ['nav:view', 'nav:manage'] }
       },
       {
         path: 'memory',
         name: 'Memory',
         component: () => import('../views/memory/MemoryView.vue'),
-        meta: { title: '我的记忆' }
+        meta: { title: '我的记忆', requiresPerm: 'memory:view' }
       },
       {
         path: 'feedback',
@@ -140,8 +164,12 @@ router.beforeEach(async (to, from, next) => {
     next('/login')
   } else if (to.path === '/login' && token) {
     next('/')
-  } else if (to.meta.requiresPerm && !perms.includes(to.meta.requiresPerm)) {
-    // 按权限点拦页面：菜单藏起来只是体验，直接敲 URL 也进不去
+  } else if (
+    to.meta.requiresPerm &&
+    ![].concat(to.meta.requiresPerm).some((p) => perms.includes(p))
+  ) {
+    // requiresPerm 可以是单个权限点，也可以是一组（满足其一即可）：
+    // 拆细之后「部门管理」这类页面同时认 dept:view / dept:member / dept:manage
     next('/chat')
   } else if (to.meta.requiresAdmin && role !== 'ADMIN') {
     // 兼容旧标记（当前路由已全部改为 requiresPerm）

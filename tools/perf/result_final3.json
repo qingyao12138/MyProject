@@ -1,0 +1,90 @@
+{
+  "meta": {
+    "levels": [
+      1,
+      4,
+      8
+    ],
+    "durationMs": 60000,
+    "questions": 200,
+    "tokens": 30,
+    "baseUrl": "http://127.0.0.1:8080"
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "elapsedMs": 74404,
+      "requests": 3,
+      "ok": 3,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.04,
+      "okQps": 0.04,
+      "successRate": 100,
+      "total": {
+        "p50": 23895,
+        "p90": 28288,
+        "p95": 28288,
+        "p99": 28288,
+        "max": 28288
+      },
+      "ttft": {
+        "p50": 2348,
+        "p95": 4601
+      },
+      "refused": 0,
+      "cacheHit": 0
+    },
+    {
+      "concurrency": 4,
+      "elapsedMs": 76481,
+      "requests": 11,
+      "ok": 11,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.14,
+      "okQps": 0.14,
+      "successRate": 100,
+      "total": {
+        "p50": 26109,
+        "p90": 40390,
+        "p95": 46496,
+        "p99": 46496,
+        "max": 46496
+      },
+      "ttft": {
+        "p50": 2659,
+        "p95": 6442
+      },
+      "refused": 0,
+      "cacheHit": 0
+    },
+    {
+      "concurrency": 8,
+      "elapsedMs": 70486,
+      "requests": 25,
+      "ok": 25,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.35,
+      "okQps": 0.35,
+      "successRate": 100,
+      "total": {
+        "p50": 17545,
+        "p90": 40361,
+        "p95": 43773,
+        "p99": 47215,
+        "max": 47215
+      },
+      "ttft": {
+        "p50": 4148,
+        "p95": 6966
+      },
+      "refused": 0,
+      "cacheHit": 5
+    }
+  ]
+}

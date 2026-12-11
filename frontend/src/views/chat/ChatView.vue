@@ -1,25 +1,9 @@
 <template>
-  <div class="chat">
+  <div class="chat" :class="{ 'is-empty': !store.messages.length }">
     <div ref="threadRef" class="thread">
       <!-- 空状态：一句招呼 + 可直接点的示例 -->
       <div v-if="!store.messages.length" class="welcome">
         <h2>有什么可以帮你？</h2>
-        <p class="welcome-sub">
-          问奖学金、补办卡、办事流程都行。回答先检索校内文档，再组织成话，并标出依据段落。
-        </p>
-
-        <div class="suggest">
-          <button
-            v-for="q in examples"
-            :key="q"
-            type="button"
-            class="suggest-card"
-            @click="send(q)"
-          >
-            <span>{{ q }}</span>
-            <el-icon :size="12" class="suggest-arrow"><TopRight /></el-icon>
-          </button>
-        </div>
       </div>
 
       <!-- 对话 -->
@@ -118,7 +102,7 @@
 
                 <!-- 拒答后的部门流转入口：学生可把问题提交给相关部门解答，
                      回答会入知识库，之后同样的问题系统直接能答 -->
-                <div v-if="msg.refused && !msg.streaming && msg.id" class="pending-box">
+                <div v-if="msg.refused && !msg.streaming && msg.id && canSubmitPending" class="pending-box">
                   <template v-if="!msg.pendingDone">
                     <p class="pending-title">
                       没找到答案？提交给相关部门解答
@@ -293,69 +277,6 @@
         />
 
         <div class="composer-bar">
-          <div class="filter-area">
-            <el-popover v-model:visible="showFilter" placement="top-start" :width="340" trigger="click">
-              <template #reference>
-                <button
-                  type="button"
-                  class="filter-btn"
-                  :class="{ 'is-active': filterActive }"
-                  @click="showFilter = !showFilter"
-                >
-                  <el-icon :size="12"><Filter /></el-icon>
-                  <span>{{ filterActive ? filterSummary : '筛选' }}</span>
-                </button>
-              </template>
-              <div class="filter-panel">
-                <div class="filter-row">
-                  <span class="filter-label">发布年份</span>
-                  <div class="filter-year">
-                    <el-select v-model="store.retrievalFilters.yearFrom" placeholder="不限" size="small" clearable>
-                      <el-option v-for="y in yearOptions" :key="y" :label="y + '年'" :value="y" />
-                    </el-select>
-                    <span class="filter-sep">至</span>
-                    <el-select v-model="store.retrievalFilters.yearTo" placeholder="不限" size="small" clearable>
-                      <el-option v-for="y in yearOptions" :key="y" :label="y + '年'" :value="y" />
-                    </el-select>
-                  </div>
-                </div>
-                <div class="filter-row">
-                  <span class="filter-label">资料来源</span>
-                  <el-select v-model="store.retrievalFilters.source" placeholder="不限" size="small" clearable class="filter-source">
-                    <el-option v-for="s in sourceOptions" :key="s" :label="s" :value="s" />
-                  </el-select>
-                </div>
-                <div class="filter-foot">
-                  <span class="filter-tip">仅检索符合条件且标注了发布时间的资料</span>
-                  <button type="button" class="filter-clear" @click="clearFilters">清除</button>
-                </div>
-              </div>
-            </el-popover>
-
-            <!-- 思考开关：只对本地模型有效，改的是"这一轮要不要先推理再作答"。
-                 做成内联分段而不是弹层：档位只有四个，直接铺开比点两下更省事，
-                 也免得弹层定位在输入框上方时被挡住。
-                 选中态只靠按钮高亮，切换时用一条提示把档位和预计耗时念出来（见 pickThink） -->
-            <div class="think-seg">
-              <el-icon :size="12" class="think-seg-icon" :class="{ 'is-on': store.thinkLevel !== 'off' }">
-                <MagicStick />
-              </el-icon>
-              <span class="think-seg-label">思考</span>
-              <button
-                v-for="opt in thinkOptions"
-                :key="opt.value"
-                type="button"
-                class="think-seg-btn"
-                :class="{ 'is-active': store.thinkLevel === opt.value }"
-                :title="`${opt.desc}（${opt.time}）`"
-                :aria-pressed="store.thinkLevel === opt.value"
-                @click="pickThink(opt.value)"
-              >
-                {{ opt.short }}
-              </button>
-            </div>
-          </div>
-          <span class="composer-hint">Enter 发送 · Shift + Enter 换行</span>
           <button
             v-if="store.sending"
             type="button"
@@ -426,13 +347,17 @@
           </details>
         </div>
         <div v-if="activeFull" class="src-tip">完整原文 · 黄色高亮为命中的切片</div>
-        <div v-if="activeFull || activeSource.content" class="src-text">
+        <div v-if="activeFull || activeSource.content || docText" class="src-text">
           <template v-if="activeFull">{{ activeFull.before }}<mark class="src-hl">{{ activeFull.hit }}</mark>{{ activeFull.after }}</template>
-          <template v-else>{{ activeSource.content }}</template>
+          <template v-else-if="activeSource.content">{{ activeSource.content }}</template>
+          <template v-else>{{ docText }}</template>
         </div>
-        <!-- 历史记录只存了引用片段，原文没跟着存。这种情况给一句话说明，
-             不要用空框子冒充"原文区" -->
-        <p v-else class="src-empty">这条引用来自历史记录，原文未随记录保存。可在知识库中打开原文档查看。</p>
+        <p v-else-if="docLoading" class="src-empty">正在打开原文档…</p>
+        <!-- 历史记录只存了引用片段，原文没跟着存；这里按文档 id 现取一次，
+             取不到（文档已删/无权限）再说明原因，不用空框子冒充"原文区" -->
+        <p v-else class="src-empty">
+          {{ docError || '这条引用来自历史记录，原文未随记录保存。可在知识库中打开原文档查看。' }}
+        </p>
       </div>
     </el-drawer>
 
@@ -473,10 +398,13 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { TopRight, Top, Bottom, Document, CopyDocument, Warning, VideoPause, Close, ArrowRight, Clock, Filter, MagicStick, Link, RefreshRight, EditPen, Download } from '@element-plus/icons-vue'
+import { TopRight, Top, Bottom, Document, CopyDocument, Warning, VideoPause, Close, ArrowRight, Clock, Filter, Link, RefreshRight, EditPen, Download } from '@element-plus/icons-vue'
 import MarkdownIt from 'markdown-it'
 import { useChatStore } from '../../stores/chat'
+import { useUserStore } from '../../stores/user'
 import { submitAnswerFeedback } from '../../api/feedback'
+import { getDocumentContent } from '../../api/knowledge'
+import { getSourceContent } from '../../api/chat'
 import { getDepartments } from '../../api/department'
 import DepartmentSelect from '../../components/DepartmentSelect.vue'
 import { submitPendingQuestion } from '../../api/pending'
@@ -484,6 +412,9 @@ import { submitPendingQuestion } from '../../api/pending'
 const md = new MarkdownIt()
 
 const store = useChatStore()
+const userStore = useUserStore()
+// 拒答后「提交给部门」要 pending:submit；没有这个点就不摆这个入口
+const canSubmitPending = computed(() => userStore.has('pending:submit'))
 const route = useRoute()
 const router = useRouter()
 
@@ -506,13 +437,6 @@ const activeFull = computed(() => {
     after: s.fullText.slice(s.matchEnd)
   }
 })
-
-const examples = [
-  '奖学金什么时候申请？需要哪些材料？',
-  '补办校园卡要带什么？',
-  '图书馆开放时间和借阅规则',
-  '助学金的申请条件是什么？'
-]
 
 function renderMarkdown(text) {
   return md.render(text || '')
@@ -550,6 +474,19 @@ function restoreDraft() {
   }
 }
 
+/**
+ * 追问自动升档：同一会话里连续提问时，问题往往越问越细，需要更强的推理。
+ * 第一问用「关」，第 2 轮起「低」，第 4 轮起「中」，第 6 轮起「高」。
+ * 只按会话内的提问轮次判断，不额外调用模型，成本为零。
+ */
+function autoThinkLevel() {
+  const turns = store.messages.filter((m) => m.role === 'user').length
+  if (turns >= 5) return 'high'
+  if (turns >= 3) return 'medium'
+  if (turns >= 1) return 'low'
+  return 'off'
+}
+
 function send(text) {
   const question = (text || inputText.value).trim()
   if (!question || store.sending) return
@@ -561,7 +498,7 @@ function send(text) {
 
   const replaceId = pendingReplaceId.value
   pendingReplaceId.value = null
-  store.send(question, undefined, replaceId)
+  store.send(question, undefined, replaceId, autoThinkLevel())
   nextTick(() => scrollToBottom(true))
 }
 
@@ -621,7 +558,7 @@ function lastTurn() {
   const ai = messages[aiIndex]
   const user = messages[aiIndex - 1]
   if (!ai || ai.role !== 'ai' || !user || user.role !== 'user') return null
-  return { aiIndex, question: user.content, replaceId: ai.id || null }
+  return { aiIndex, question: user.content, replaceId: ai.id || null, thinkLevel: ai.thinkLevel }
 }
 
 /** 重新生成：把这一轮从界面移除，用同一个问题再问一次 */
@@ -629,7 +566,8 @@ async function regenerate(index) {
   const turn = lastTurn()
   if (!turn || store.sending) return
   store.messages.splice(index - 1, 2)
-  store.send(turn.question, undefined, turn.replaceId)
+  // 重新生成沿用这一轮原来的档位，避免追问升级后又被降回默认
+  store.send(turn.question, undefined, turn.replaceId, turn.thinkLevel || autoThinkLevel())
   nextTick(() => scrollToBottom(true))
 }
 
@@ -645,8 +583,6 @@ function editQuestion(index) {
   })
 }
 
-/* ---- 元数据筛选 ---- */
-const showFilter = ref(false)
 
 /**
  * 思考档位选项。耗时是端到端实测（含检索），之所以给区间而不是固定值：
@@ -667,22 +603,6 @@ const thinkOptions = [
  * 现场被问到过"点了没反应"。所以除了按钮高亮，再补一句右下角提示，
  * 把"现在是什么档、大概要等多久"直接念出来，不依赖任何视觉细节。
  */
-function pickThink(value) {
-  const opt = thinkOptions.find((o) => o.value === value)
-  if (store.thinkLevel === value) {
-    ElMessage({ message: `当前已经是「${opt.label}」，本轮无需等待 ${opt.time}`, type: 'info', duration: 1500 })
-    return
-  }
-  store.setThinkLevel(value)
-  ElMessage({
-    message: value === 'off'
-      ? '已关闭思考：直接作答，通常 5~15 秒'
-      : `已切换到「${opt.label}」：会先推理再作答，约 ${opt.time}`,
-    type: 'success',
-    duration: 2000
-  })
-}
-
 /** 气泡上的档位标签文案 */
 function thinkLabelOf(level) {
   const hit = thinkOptions.find((o) => o.value === level)
@@ -722,34 +642,6 @@ watch(
     scrollToBottom()
   }
 )
-
-// 年份选项：2018 年到明年，覆盖库里 2020-2027 的实际分布并留有余量
-const nowYear = new Date().getFullYear()
-const yearOptions = Array.from({ length: nowYear - 2018 + 2 }, (_, i) => 2018 + i)
-
-// 来源选项：与 documents.source 的实际取值对齐（入库渠道）
-const sourceOptions = ['官网抓取', '官网补抓', '教务处', '微信导入', '学院官网', '权威站点', '用户上传']
-
-function clearFilters() {
-  store.retrievalFilters = { yearFrom: null, yearTo: null, source: null }
-}
-
-const filterActive = computed(() => {
-  const f = store.retrievalFilters
-  return f.yearFrom != null || f.yearTo != null || !!(f.source && f.source.trim())
-})
-
-const filterSummary = computed(() => {
-  const parts = []
-  const f = store.retrievalFilters
-  if (f.yearFrom != null && f.yearTo != null && f.yearFrom === f.yearTo) parts.push(`${f.yearFrom}年`)
-  else {
-    if (f.yearFrom != null) parts.push(`${f.yearFrom}年起`)
-    if (f.yearTo != null) parts.push(`${f.yearTo}年止`)
-  }
-  if (f.source && f.source.trim()) parts.push(f.source.trim())
-  return parts.join(' · ')
-})
 
 function scrollToBottom(force = false) {
   const el = threadRef.value
@@ -791,9 +683,33 @@ function hasSourceFacts(source) {
   )
 }
 
-function openSource(source, index) {
+const docText = ref('')
+const docLoading = ref(false)
+const docError = ref('')
+
+async function openSource(source, index) {
   activeSource.value = { ...source, index: index + 1 }
   sourceDrawer.value = true
+  docText.value = ''
+  docError.value = ''
+  // 历史记录里只存了文档名和 id，没有正文：按 id 现取一次，
+  // 这样点开依据仍然能读到原文，而不是只看到一句「没保存」
+  const hasInline = !!(source.fullText || source.content)
+  if (!hasInline && (source.documentId || source.documentName)) {
+    docLoading.value = true
+    try {
+      // 新回答自带 documentId；历史记录只有文档名，走后端按名字反查
+      const res = source.documentId
+        ? await getDocumentContent(source.documentId)
+        : await getSourceContent(source.documentName)
+      docText.value = res.data?.content || ''
+      if (!docText.value) docError.value = '这篇文档没有正文，可能已被清空'
+    } catch (e) {
+      docError.value = '原文档打不开了：它可能已被删除，或没有可读的正文'
+    } finally {
+      docLoading.value = false
+    }
+  }
   // 打开抽屉后把视口滚到命中的切片处，读者不用在长文档里自己找
   nextTick(() => {
     document.querySelector('.src-panel .src-hl')?.scrollIntoView({ block: 'center' })
@@ -1004,11 +920,11 @@ watch(() => store.history.length, syncFromQuery, { immediate: true })
 // 刷新页面后不该丢上下文：URL 没带 s、但本地存着上次的会话标识时，把它读回来
 onMounted(() => {
   restoreDraft()
-  // 从办事导航带过来的问题：预填输入框，由用户决定发不发
+  // 从办事导航带过来的问题：直接发起提问，输入框保持干净
   if (route.query.q) {
-    inputText.value = String(route.query.q)
+    const q = String(route.query.q)
     router.replace('/chat')
-    nextTick(() => document.querySelector('.composer textarea')?.focus())
+    nextTick(() => send(q))
   }
   if (route.query.s) return
   const sessionId = store.currentSessionId
@@ -1031,7 +947,9 @@ watch(inputText, () => {
   height: calc(100dvh - 76px);
   display: flex;
   flex-direction: column;
-  max-width: 780px;
+  /* 对话区保留阅读宽度：完全铺满时一行会超过 80 个汉字，眼睛要来回扫。
+     1100 是在宽屏（1920）下不明显留白、又不至于行太长的折中。 */
+  max-width: 1100px;
   margin: 0 auto;
   width: 100%;
 }
@@ -1044,6 +962,66 @@ watch(inputText, () => {
   flex-direction: column;
 }
 
+/* ---- 空状态：问候与输入框作为一个整体居中（常见 agent 首屏） ---- */
+.chat.is-empty {
+  justify-content: center;
+}
+
+.chat.is-empty .thread {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 0;
+}
+
+.chat.is-empty .welcome {
+  margin: 0 0 28px;
+  padding: 0;
+  text-align: center;
+}
+
+.chat.is-empty .composer-wrap {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 0;
+}
+
+.chat.is-empty .composer {
+  border-radius: 16px;
+  padding: 14px 14px 10px;
+}
+
+/* ---- 空状态：问候与输入框作为一个整体居中（常见 agent 首屏） ---- */
+.chat.is-empty {
+  justify-content: center;
+}
+
+.chat.is-empty .thread {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 0;
+}
+
+.chat.is-empty .welcome {
+  margin: 0 0 28px;
+  padding: 0;
+  text-align: center;
+}
+
+.chat.is-empty .composer-wrap {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 0;
+}
+
+.chat.is-empty .composer {
+  border-radius: 16px;
+  padding: 14px 14px 10px;
+}
+
 /* ---- 空状态 ---- */
 .welcome {
   margin: auto 0;
@@ -1052,65 +1030,20 @@ watch(inputText, () => {
 }
 
 .welcome h2 {
-  font-size: 36px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+  font-size: clamp(30px, 3vw, 40px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
 }
 
-.welcome-sub {
-  margin-top: 12px;
-  max-width: 48ch;
-  font-size: 13.5px;
-  line-height: 1.85;
-  color: var(--ink-3);
-}
 
-.suggest {
-  margin-top: 32px;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px;
-  max-width: 640px;
-}
 
-.suggest-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 13px 15px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  color: var(--ink-2);
-  font-family: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
-}
 
-.suggest-card:hover {
-  transform: translateY(-2px);
-  border-color: #c4dbd2;
-  color: var(--ink);
-  box-shadow: 0 10px 24px -20px rgba(23, 32, 29, 0.6);
-}
 
-.suggest-card:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
 
-.suggest-arrow {
-  color: #c2cbc5;
-  flex: 0 0 auto;
-}
 
-.suggest-card:hover .suggest-arrow {
-  color: var(--brand);
-}
+
+
 
 /* ---- 消息 ---- */
 .turns {
@@ -1664,9 +1597,13 @@ watch(inputText, () => {
 .skeleton span {
   height: 10px;
   border-radius: 99px;
-  background: linear-gradient(90deg, #efeade 25%, #f7f3ea 37%, #efeade 63%);
-  background-size: 400% 100%;
-  animation: shimmer 1.4s ease infinite;
+  background: var(--line);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
 }
 
 .skeleton span:nth-child(1) {
@@ -1710,10 +1647,6 @@ watch(inputText, () => {
   line-height: 1.6;
 }
 
-.think-caret {
-  color: #9aa8a2;
-  transition: transform 0.18s ease;
-}
 
 .think-caret.is-open {
   transform: rotate(90deg);
@@ -1787,25 +1720,28 @@ watch(inputText, () => {
 }
 
 .composer {
+  position: relative;
   padding: 9px 10px 8px 14px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 18px;
-  box-shadow: 0 14px 40px -32px rgba(23, 32, 29, 0.7);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  border-radius: var(--r-md);
+  transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
 .composer.is-focus {
-  border-color: #a6c8bd;
-  box-shadow: 0 0 0 3px rgba(26, 107, 92, 0.08), 0 14px 40px -32px rgba(23, 32, 29, 0.7);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(26, 107, 92, 0.08);
 }
 
 .composer :deep(.el-textarea__inner) {
   box-shadow: none !important;
   background: transparent;
-  padding: 5px 2px 2px;
+  /* 上下留等量的内边距，让单行文字在输入行里垂直居中；右侧给发送键留位 */
+  min-height: 44px;
+  padding: 10px 56px 10px 2px;
   font-size: 14.5px;
-  line-height: 1.7;
+  line-height: 24px;
+  text-align: left;
   color: var(--ink);
 }
 
@@ -1814,25 +1750,20 @@ watch(inputText, () => {
 }
 
 .composer-bar {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 2px;
+  gap: 8px;
+  margin: 0;
 }
 
-.composer-hint {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: #b3bbb5;
-}
 
 .send-btn {
   width: 32px;
   height: 32px;
   flex: 0 0 32px;
-  margin-left: auto;
   display: grid;
   place-items: center;
   border: none;
@@ -1855,166 +1786,28 @@ watch(inputText, () => {
 }
 
 /* ---- 元数据筛选 ---- */
-.filter-area {
-  display: flex;
-  align-items: center;
-}
 
-.filter-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  border: 1px solid var(--line);
-  background: transparent;
-  color: #5b6b64;
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  cursor: pointer;
-  max-width: 320px;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
-}
 
-.filter-btn span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 
-.filter-btn:hover {
-  color: #234a3e;
-  border-color: #7ba394;
-}
 
-.filter-btn.is-active {
-  color: #14443a;
-  border-color: #2e7a63;
-  background: rgba(46, 122, 99, 0.08);
-}
 
-.filter-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 4px 2px;
-}
 
-/* ---- 思考档位（内联分段） ---- */
-.think-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 4px 2px 8px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  transition: border-color 0.15s, background 0.15s;
-}
 
-.think-seg:has(.think-seg-btn.is-active:not(:first-child)) {
-  border-color: #7ba394;
-  background: rgba(46, 122, 99, 0.06);
-}
 
-.think-seg-icon {
-  color: #8fa39b;
-}
 
-/* 档位不是"关"时图标跟着亮起来，一眼能看出当前在思考 */
-.think-seg-icon.is-on {
-  color: #2e7a63;
-}
 
-.think-seg-label {
-  font-size: 12px;
-  color: #8fa39b;
-  margin-right: 3px;
-}
 
-/* 当前档位的一句话说明：小字跟在按钮右边，不占地方但把"选了什么"说清楚 */
-.think-seg-btn {
-  border: none;
-  background: transparent;
-  color: #7c8b84;
-  font-size: 12px;
-  line-height: 1;
-  padding: 4px 7px;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: color 0.15s, background 0.15s, box-shadow 0.15s;
-}
 
-.think-seg-btn:hover {
-  color: #234a3e;
-  background: rgba(46, 122, 99, 0.08);
-}
 
-/* 选中态要"重"：实心绿底 + 白字加粗 + 一点点投影。
-   之前只换了底色，12px 的字在输入框角落几乎看不出来，被反馈过"点了没反应" */
-.think-seg .think-seg-btn.is-active {
-  color: #fff;
-  background: #2e7a63;
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(46, 122, 99, 0.35);
-}
-
-.think-seg .think-seg-btn.is-active:hover {
-  color: #fff;
-  background: #276a55;
-}
-
-.filter-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.filter-label {
-  font-size: 12.5px;
-  color: #4b5a53;
-  flex: 0 0 56px;
-}
-
-.filter-year {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-}
 
 .filter-year :deep(.el-select) {
   flex: 1;
 }
 
-.filter-sep {
-  font-size: 12px;
-  color: #7c8a83;
-}
 
-.filter-source {
-  flex: 1;
-}
 
-.filter-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-top: 1px dashed var(--line);
-  padding-top: 10px;
-}
 
-.filter-tip {
-  font-size: 11px;
-  color: #7c8a83;
-}
 
-.filter-clear {
-  border: none;
-  background: transparent;
-  color: #b0661f;
-  font-size: 12.5px;
-  cursor: pointer;
-  padding: 2px 4px;
-}
 
 .filter-clear:hover {
   text-decoration: underline;
@@ -2149,6 +1942,9 @@ watch(inputText, () => {
 
 .src-text {
   white-space: pre-wrap;
+  /* 出处里常见很长的 URL / 文件路径，没有空格也不会自动换行，会撑破抽屉 */
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-size: 13.5px;
   line-height: 2;
   color: #2b3733;
@@ -2188,19 +1984,22 @@ mark.src-hl {
   .welcome h2 {
     font-size: 27px;
   }
-  .suggest {
-    grid-template-columns: 1fr;
-    margin-top: 24px;
-  }
   .user-bubble {
     max-width: 86%;
   }
   .ai-body {
     padding-left: 0;
   }
-  .composer-hint,
   .disclaimer {
     display: none;
   }
 }
 </style>
+
+
+
+
+
+
+
+
