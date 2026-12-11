@@ -1,0 +1,1262 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<html>
+<head>
+    <title></title>
+    <meta http-equiv="Content-Language" content="zh-cn"/>
+    <meta http-equiv="Content-Type" content="text/html; charset=GBK"/>
+    <link rel="stylesheet" href="../css/Form.css" type="text/css"/>
+    <link rel="stylesheet" href="../css/FormPlus.css" type="text/css"/>
+    <link rel="stylesheet" href="../custom/skin/green/ymPrompt.css" type="text/css"></link>
+
+    <script type="text/javascript" src="../js/Form.js"></script>
+    <script type="text/javascript" src="../js/Common.js"></script>
+    <script type="text/javascript" src="../js/Validate.js"></script>
+    <script type="text/javascript" src="../js/Ref_DropList.js"></script>
+    <script type="text/javascript" src="../share/Ref_DropList_jw.js"></script>
+    <script type="text/javascript" src="../js/Window.js"></script>
+    <script type="text/javascript" src="../js/AjaxBase.js"></script>
+
+    <script type="text/javascript" src="../custom/js/SetRootPath.jsp"></script>
+    <script type="text/javascript" src="../custom/js/jquery.js"></script>
+    <script type="text/javascript" src="../custom/js/jkingo.noprint.js"></script>
+    <script type="text/javascript" src="../custom/js/jwutil.js"></script>
+    <script type="text/javascript" src="../js/Ref_UploadMoreFile.js"></script>
+    <script type="text/javascript" src="../custom/js/ymPrompt.js"></script>
+
+    <style type="text/css">
+
+        *, td {
+            font-family: "Microsoft YaHei", SimSun, "Open Sans", Arial, Helvetica, Sans-Serif;
+        }
+
+        table {
+            margin: 0 auto;
+            border-collapse: collapse;
+            border-spacing: 0;
+            empty-cells: show;
+            width: 99%;
+        }
+
+        tr.H {
+            background-color: #F6F7FB;
+            text-align: center;
+            color: #FFFFFF;
+        }
+
+        td {
+            text-align: left;
+            font-size: 9pt;
+            padding-left: 5px;
+            padding-right: 5px;
+            height: 32px;
+            line-height: 32px;
+            color: #333;
+        }
+
+        td div {
+            color: #999;
+        }
+
+        #divTitle {
+            color: #333;
+        }
+
+        #btnUpload {
+            margin-top: 5px;
+        }
+
+        thead td, tfoot td {
+            text-align: center;
+            line-height: 3mm;
+        }
+
+        img {
+            image-orientation: none;
+        }
+    </style>
+    <script type="text/javascript">
+        function MyWinOnLoad() {
+            $("menucode_current").value = request("menucode");
+            if (G_SCHOOL_CODE == "51220" || G_SCHOOL_CODE == "512201") { 	//51220金陵协和神学院 	512201金陵协和神学院函授教育部
+                $("sydw_s").innerHTML = "毕业院校";
+                $("jtxx").style.display = "";
+            }
+            //alert(parent.$("menucode_current").value)
+            ymPrompt.setDefaultCfg({winAlpha: '0.95', maskAlpha: '0.1', maskAlphaColor: '#00f'});
+            SetHtmlTitle("基本信息", "2");
+            InitData();
+            tabCell();
+        }
+
+        function tabCell() {
+            //获取动态加载主题背景色
+            var vColor = jQuery("tr.H").css("background-color");
+            vColor = "#E5E5E5";
+            $("tablesid").style.border = "1px solid " + vColor;
+            var tab = document.getElementById("tablesid");
+            var rows = tab.rows;
+            var rlen = rows.length;
+            for (var i = 1; i < rlen; i++) { //遍历所有行
+                var cells = rows[i].cells; //得到这一行的所有单元格
+                for (var j = 0; j < cells.length; j++) {
+                    cells[j].style.border = "1px solid " + vColor;
+                }
+            }
+        }
+
+        function InitData() {
+            Ajax.doPost("../STU_BaseInfoAction.do?hidOption=InitData&menucode_current=" + request("menucode"), "", fInitData);
+
+            function fInitData() {
+                var xmlDoc = this.responseXML.documentElement;
+
+                var json = {
+                    "xh": "yhxh",
+                    "xm": "xm",
+                    "cym": "cym",
+                    "ywm": "xmpy",
+                    "xb": "xb",
+                    "sfzh": "sfzjh",
+                    "zzmm": "zzmm",
+                    "csd": "csd",
+                    "csrq": "csrq",
+                    "mz": "mz",
+                    "ss_mc": "ss_mc",
+                    "ssdh": "ssdh",
+                    "hztj": "hztj",
+                    "wyyz": "wyyz",
+                    "gkksh": "gkksh",
+                    "kslb": "kslb",
+                    "zsjj": "zsjj",
+                    "gat": "gat",
+                    "dzyx": "dzyx",
+                    "gkzkzh": "gkzkzh",
+                    "jkzk": "jkzk",
+                    "whcd": "whcd",
+                    "syd": "syd",
+                    "sydw": "sydw",
+                    "syzy": "syzy",
+                    "ssxx": "ssxx",
+                    "whcj": "whcj",
+                    "kstc": "kstc",
+                    "lqzy": "lqzy",
+                    "rxnj": "rxnj",
+                    "rxfs": "rxfs",
+                    "txdz": "txdz",
+                    "dh": "dh",
+                    "bdtime": "bdtime",
+                    "yzbm": "yzbm",
+                    "sysf": "sysf",
+                    "pycc": "pycc",
+                    "pydx": "pydx",
+                    "xz": "xz",
+                    "bjmc": "bjmc",
+                    "zymc": "zymc",
+                    "yxb": "yxb",
+                    "jg": "jg",
+                    "zyfxmc": "zyfxmc",
+                    "lxr": "lxr",
+                    "rxqxl": "rxqxl",
+                    "jtpklx": "jtpklx",
+                    "zzsqlx": "zzsqlx",
+                    "srly": "srly",
+                    "nzsr": "nzsr",
+                    "rjsr": "rjsr",
+                    "sfpk": "sfpk",
+                    "hkxz": "hkxz",
+                    "fdy": "fdy",
+                    "xkml": "xkml",
+                    "jsjdj": "jsjdj",
+                    "kstz": "kstz",
+                    "bz": "bz",
+                    "rdtsj": "rdtsj",
+                    "pyfs": "pyfs",
+                    "zpxsh": "zpxsh",
+                    "xjkbh": "xjkbh",
+                    "ssjt": "ssjt",
+                    "jtlxr": "jtlxr",
+                    "jtlxrfs": "jtlxrfs"
+                };
+
+
+                for (var o in json) {
+                    try {
+                        $(o).innerHTML = xmlDoc.getElementsByTagName(json[o])[0].firstChild.nodeValue;
+                    } catch (e) {
+                    }
+                }
+                var xb = xmlDoc.getElementsByTagName("xb")[0].firstChild;
+                var xzgkzszpsc = xmlDoc.getElementsByTagName("xzgkzszpsc")[0].firstChild;
+                var xzrxhzpsc = xmlDoc.getElementsByTagName("xzrxhzpsc")[0].firstChild;
+                var xzbyzpsc = xmlDoc.getElementsByTagName("xzbyzpsc")[0].firstChild;
+                var xzsfzzpzmsc = xmlDoc.getElementsByTagName("xzsfzzpzmsc")[0].firstChild;
+                var xzsfzzpbmsc = xmlDoc.getElementsByTagName("xzsfzzpbmsc")[0].firstChild;
+                var zpxsh = xmlDoc.getElementsByTagName("zpxsh")[0].firstChild;
+                var gkzs = xmlDoc.getElementsByTagName("gkzs")[0].firstChild;
+                var rxh = xmlDoc.getElementsByTagName("rxh")[0].firstChild;
+                var byzp = xmlDoc.getElementsByTagName("byzp")[0].firstChild;
+                var sfzzmzp = xmlDoc.getElementsByTagName("sfzzm")[0].firstChild;
+                var sfzbmzp = xmlDoc.getElementsByTagName("sfzbm")[0].firstChild;
+                var sfzzp = xmlDoc.getElementsByTagName("sfzzp")[0].firstChild;
+                var begin_time1 = xmlDoc.getElementsByTagName("pv7")[0].firstChild;
+                var end_time1 = xmlDoc.getElementsByTagName("pv8")[0].firstChild;
+                var begin_time = begin_time1.nodeValue.replaceAll("-", "/");//替换字符，变成标准格式
+                var end_time = end_time1.nodeValue.replaceAll("-", "/");//替换字符，变成标准格式
+                $("begin_time").value = begin_time;
+                $("end_time").value = end_time;
+
+                //	$("begin_time").value= new Date(Date.parse(begin_time.nodeValue));
+                //	$("end_time").value= end_time.nodeValue;
+
+                var now = new Date();
+                var month = now.getMonth() + 1;
+                var strDate = now.getDate();
+                var hour = now.getHours();
+                var minute = now.getMinutes();
+                var second = now.getSeconds();
+                if (month >= 1 && month <= 9) {
+                    month = "0" + month;
+                }
+                if (strDate >= 0 && strDate <= 9) {
+                    strDate = "0" + strDate;
+                }
+                if (hour >= 0 && hour <= 9) {
+                    hour = "0" + hour;
+                }
+                if (second >= 0 && second <= 9) {
+                    second = "0" + second;
+                }
+                var today = now.getFullYear() + "-" + month + "-" + strDate + " " + hour + ":" + minute + ":" + second;
+                today = today.replaceAll("-", "/");
+                if (today > begin_time && today < end_time) {
+                    if (xzgkzszpsc.nodeValue != "1")
+                        $("gkzsBtnUpload").disabled = false;
+                    if (xzrxhzpsc.nodeValue != "1")
+                        $("rxhBtnUpload").disabled = false;
+                    if (xzbyzpsc.nodeValue != "1")
+                        $("byzpBtnUpload").disabled = false;
+                    if (xzsfzzpzmsc.nodeValue != "1")
+                        $("sfzzmBtnUpload").disabled = false;
+                    if (xzsfzzpbmsc.nodeValue != "1")
+                        $("sfzbmBtnUpload").disabled = false;
+                }
+                $("zpxsh").value = zpxsh.nodeValue;
+                if (zpxsh.nodeValue == "1") { //照片需审核下，判断是否存在待审核记录屏蔽上传按钮
+                    Ajax.doPost("../STU_BaseInfoAction.do?hidOption=CHECK&menucode_current=" + request("menucode"), "", existsAuditData);
+                }
+                //if(photo1!=null){
+                var zp = xb.nodeValue == "女" ? "../_data/photo/student/women.jpg" : "../_data/photo/student/man.jpg";
+                var gkzs = gkzs ? gkzs.nodeValue : "";
+                var rxh = rxh ? rxh.nodeValue : "";
+                var byzp = byzp ? byzp.nodeValue : "";
+                var sfzzmzp = sfzzmzp ? sfzzmzp.nodeValue : "";
+                var sfzbmzp = sfzbmzp ? sfzbmzp.nodeValue : "";
+                var sfzzp = sfzzp ? sfzzp.nodeValue : "";
+                if (gkzs != "") {
+                    $("gkzs").src = "../share/showphoto.jsp?zpid=" + gkzs;
+                } else {
+                    $("gkzs").src = zp;
+                }
+                if (rxh != "") {
+                    $("rxh").src = "../share/showphoto.jsp?zpid=" + rxh;
+                } else {
+                    $("rxh").src = zp;
+                }
+                if (byzp != "") {
+                    $("byzp").src = "../share/showphoto.jsp?zpid=" + byzp;
+                } else {
+                    $("byzp").src = zp;
+                }
+                if (sfzzmzp != "") {
+                    $("sfzzmzp").src = "../share/showphoto.jsp?zpid=" + sfzzmzp;
+                } else {
+                    $("sfzzmzp").src = zp;
+                }
+                if (sfzbmzp != "") {
+                    $("sfzbmzp").src = "../share/showphoto.jsp?zpid=" + sfzbmzp;
+                } else {
+                    $("sfzbmzp").src = zp;
+                }
+                if (sfzzp != "") {
+                    $("sfzzp").src = "../share/showphoto.jsp?zpid=" + sfzzp;
+                } else {
+                    $("sfzzp").src = zp;
+                }
+                Ajax.doPost("../STU_MinorInfoAction.do?hidOption=isBInfo", "", fInitMinorData);
+                validateStudent();
+            }
+
+            function fInitMinorData() {
+                var xmlDoc = this.responseXML.documentElement;
+                var json = {"xn": "", "xq": "", "fxnj": "", "zymc": "", "bmsj": ""};
+                for (var o in json) {
+                    try {
+                        json[o] = xmlDoc.getElementsByTagName(o)[0].firstChild.nodeValue;
+                    } catch (e) {
+                    }
+                }
+
+                if ($("xh").innerHTML == undefined || $("xh").innerHTML == "") return;
+                var xh = $("xh").innerHTML;
+                //var divInfo ="<img src='zp.jsp?xh="+xh+"' style='display:none;' onload='setPhotoSize(this)'/>";
+                //$("photo").innerHTML = divInfo;
+
+                if (json["xn"] == "") return;
+                $("fxnj").innerHTML = json["fxnj"];
+                $("fxzy").innerHTML = json["zymc"];
+            }
+        }
+
+        function setPhotoSize(img) {
+            var width = parseInt(img.style.width);
+            var height = parseInt(img.style.height);
+
+            try {
+                var ht = (120 * height) / width;
+                img.style.height = "120px";
+                img.style.width = "" + ht + "px";
+            } catch (e) {
+            }
+            img.style.display = "";
+        }
+
+        function DoSubmit(theobj) {
+            switch (theobj.id) {
+                case "btnAdd" :
+                    var url = "stu.xsxj.xjda.zgfxxx.html";
+                    var result = window.showModalDialog(url, null, "dialogWidth=800px;dialogHeight=450px;status=no;help=no;scroll=no;toolbar=no;menubar=no;scrollbars=no;location=no");
+                    break;
+            }
+        }
+
+        function callback(result) {
+            var xh = $("xh").innerHTML;
+            //$("photo").src="../_data/photo/student/"+result+"?time="+new Date();
+        }
+
+        //是否IE兼容模式运行
+        function isIECompatible() {
+            var explorer = window.navigator.userAgent.toLowerCase();
+            var isIECompatible = false;
+            if (explorer.indexOf("msie") >= 0) {
+                var ver = parseInt(explorer.match(/msie ([\d.]+)/)[1]);
+                if (ver < 11) {
+                    isIECompatible = true;
+                }
+            }
+            return isIECompatible;
+        }
+
+        // 上传照片
+        function doUploadPhoto(zplx) {
+            /*			var url = _webRootPath + "student/stu.xsxj.xjda.jbxx.uploadphoto.jsp?xh="+$("xh").innerHTML;
+                        ymPrompt.win(url,600,350,'上传照片',doHandler,null,null,true);
+                        function doHandler(tp) {
+                            var flag = tp.flag ;
+                            if ("ok" == flag) {
+
+                            }
+                        }
+            */
+            $("zplx_m").value = zplx;
+            //再次获取照片开关上传状态
+            Ajax.doPost("../STU_BaseInfoAction.do?hidOption=CHECKPHOTO&menucode_current=" + request("menucode"), "", function () {
+                var xmlDoc = this.responseXML.documentElement;
+                var xzgkzszpsc = xmlDoc.getElementsByTagName("xzgkzszpsc")[0].firstChild;
+                var xzrxhzpsc = xmlDoc.getElementsByTagName("xzrxhzpsc")[0].firstChild;
+                var xzbyzpsc = xmlDoc.getElementsByTagName("xzbyzpsc")[0].firstChild;
+                var xzsfzzpzmsc = xmlDoc.getElementsByTagName("xzsfzzpzmsc")[0].firstChild;
+                var xzsfzzpbmsc = xmlDoc.getElementsByTagName("xzsfzzpbmsc")[0].firstChild;
+                if ((xzgkzszpsc.nodeValue == "1" && zplx == "gkzs") || (xzrxhzpsc.nodeValue == "1" && zplx == "rxh")
+                    || (xzbyzpsc.nodeValue == "1" && zplx == "byzp") || (xzsfzzpzmsc.nodeValue == "1" && zplx == "sfzzm")
+                    || (xzsfzzpbmsc.nodeValue == "1" && zplx == "sfzbm")) {
+                    alert("暂未开放此类照片上传！")
+                } else {
+                    var width = window.document.body.offsetWidth;
+                    var json = {
+                        "_title": "上传照片",
+                        "_width": "600px",
+                        "_height": "390px",
+                        "_top": "0",
+                        "_left": (width - 600) / 2,
+                        "_isStop": true,
+                        "_isMove": true,
+                        "_imgsrc": "../images/",
+                        "_func": "InitData"
+                    };
+                    _cKwindow_ = new CKWindow(json);
+                    if (isIECompatible()) {
+                        _cKwindow_.setSrc(_webRootPath + "share/pbotouploadify.single.jsp?jsxs=xs&menucode_current=" + $("menucode_current").value + "&zplx_m=" + $("zplx_m").value, "100%", "100%", "no");
+                    } else {
+                        _cKwindow_.setSrc(_webRootPath + "student/stu.xsxj.xjda.jbxx.photouploadify.jsp?jsxs=xs&menucode_current=" + $("menucode_current").value + "&zplx_m=" + $("zplx_m").value + "&zpxsh=" + $("zpxsh").value, "100%", "100%", "no");
+                    }
+                    _cKwindow_.openWindow();
+                }
+            });
+        }
+
+        // 重新加载照片
+        function loadPhoto(photoid) {
+            if ($("zpxsh").value == "1") { //照片需审核下，判断是否存在待审核记录屏蔽上传按钮
+                Ajax.doPost("../STU_BaseInfoAction.do?hidOption=CHECK&menucode_current=" + request("menucode"), "", existsAuditData);
+            } else { //不需审核，重新加载图片
+                if ($("zplx_m").value == 'byzp')
+                    window.document.getElementById("byzp").src = _webRootPath + "share/showphoto.jsp?zpid=" + photoid;
+                if ($("zplx_m").value == 'gkzs')
+                    window.document.getElementById("gkzs").src = _webRootPath + "share/showphoto.jsp?zpid=" + photoid;
+                if ($("zplx_m").value == 'rxh')
+                    window.document.getElementById("rxh").src = _webRootPath + "share/showphoto.jsp?zpid=" + photoid;
+                if ($("zplx_m").value == "sfzzm")
+                    window.document.getElementById("sfzzmzp").src = _webRootPath + "share/showphoto.jsp?zpid=" + photoid;
+                if ($("zplx_m").value == "sfzbm")
+                    window.document.getElementById("sfzbmzp").src = _webRootPath + "share/showphoto.jsp?zpid=" + photoid;
+            }
+        }
+
+        function existsAuditData() {
+            eval("var json = " + this.responseText);
+            var gkzs = json["gkzs"];
+            var rxh = json["rxh"];
+            var byzp = json["byzp"];
+            var sfzzm = json["sfzzm"];
+            var sfzbm = json["sfzbm"];
+            var str = json["str"];
+            if (gkzs > "0") {
+                $("gkzsBtnUpload").disabled = true;
+            }
+            if (rxh > "0") {
+                $("rxhBtnUpload").disabled = true;
+            }
+            if (byzp > "0") {
+                $("byzpBtnUpload").disabled = true;
+            }
+            if (sfzzm > "0") {
+                $("sfzzmBtnUpload").disabled = true;
+            }
+            if (sfzbm > "0") {
+                $("sfzbmBtnUpload").disabled = true;
+            }
+            if (str != "") {
+                $("divTip").innerHTML = str;
+            }
+        }
+
+        //验证学生是否再可增改年级专业内
+        function validateStudent() {
+            Ajax.doPost("../XJ_SetModifiableNjzyAction.do?hidOption=validate_student", "", function () {
+                var responseText = this.responseText;
+                if (responseText == "false") {
+                    $("gkzsBtnUpload").disabled = true;
+                    $("rxhBtnUpload").disabled = true;
+                    $("byzpBtnUpload").disabled = true;
+                    $("sfzbmBtnUpload").disabled = true;
+                    $("sfzzmBtnUpload").disabled = true;
+                }
+            });
+        }
+
+        //显示照片
+        function openPhoto(obj, e) {
+            var photo = window.document.getElementById("photo");
+            photo.innerHTML = "<table><tr><td><img width='" + 2.5 * obj.width + "' height='" + 2.5 * obj.height + "' src='" + obj.src + "' /></td></tr></table>";
+            var o1 = j$(obj).offset();
+            var offsetLeft = obj.width > obj.height ? "380" : "250";
+            j$("#photo").css("margin-left", o1.left - offsetLeft);
+            j$("#photo").css("margin-top", o1.top);
+            photo.style.visibility = "visible";
+        }
+
+        //隐藏
+        function hid() {
+            window.document.getElementById("photo").style.visibility = "hidden";
+        }
+
+        var sfzzpFlag = 0;
+
+        function showSfzzp() {
+            if (sfzzpFlag == 0) {
+                j$(".sfzzp").prop("hidden", "");
+                j$("#photoTd").attr("rowspan", "8");
+                $("sfzzpA").innerHTML = "隐藏身份证（正背面）照片";
+                sfzzpFlag = 1;
+            } else {
+                j$(".sfzzp").prop("hidden", "hidden");
+                j$("#photoTd").attr("rowspan", "4");
+                $("sfzzpA").innerHTML = "查看身份证（正背面）照片";
+                sfzzpFlag = 0;
+            }
+        }
+    </script>
+</head>
+<div id="photo"
+     style="position:absolute;display:none">
+</div>
+<body onload="KAF_WinOnLoad(this)">
+<div style="width: 100%;height: 100%;overflow-y:scroll;">
+    <table border="1" cellpadding="0" cellspacing="0" align="center" style="border:none;">
+        <tr>
+            <td style="border:none;padding:0px;margin:0px;">
+                <div id="divTitle"></div>
+                <div id="divTip"></div>
+                <div id="divButton">
+                    <input type="hidden" id="menucode_current" name="menucode_current"/>
+                    <input type="hidden" id="begin_time" name="begin_time"/>
+                    <input type="hidden" id="end_time" name="end_time"/>
+                    <input type="hidden" id="zplx_m" name="zplx_m"/>
+                    <input type="hidden" id="zpxsh" name="zpxsh"/>  <!--照片需审核-->
+                    <input type="hidden" id="btnAdd" value="增改" class="button" onclick="return DoSubmit(this);"/>
+                    <!-- 照片类型
+                    <select style="width:110px;" id="zplx_m" name="zplx_m">
+                        <option value="gkzs">高考招生照片</option>
+                        <option value="rxh">入学后</option>
+                        <option value="byzp">毕业照片</option>
+                    </select> -->
+                    <input type="button" id="gkzsBtnUpload" value="上传高考招生照片" class="button" disabled
+                           onclick="doUploadPhoto('gkzs');"/>
+                    <input type="button" id="rxhBtnUpload" value="上传入学后照片" class="button" disabled
+                           onclick="doUploadPhoto('rxh');"/>
+                    <input type="button" id="byzpBtnUpload" value="上传毕业照片" class="button" disabled
+                           onclick="doUploadPhoto('byzp');"/>
+                    <input type="button" id="sfzzmBtnUpload" value="上传身份证正面照片" class="button" disabled
+                           onclick="doUploadPhoto('sfzzm');"/>
+                    <input type="button" id="sfzbmBtnUpload" value="上传身份证背面照片" class="button" disabled
+                           onclick="doUploadPhoto('sfzbm');"/>
+                </div>
+                <div id="divLine"></div>
+            </td>
+        </tr>
+    </table>
+    <table id="tablesid" cellpadding="0" cellspacing="0" align="center">
+        <thead>
+        <tr class="H">
+            <td colspan="6">
+                &ensp;
+            </td>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+            <td style="width:15%;">
+                <div align="center">
+                    学&ensp;&ensp;&ensp;&ensp;号
+                </div>
+            </td>
+            <td id="xh" style="width:14%;"></td>
+            <td style="width:15%;">
+                <div align="center">
+                    姓&ensp;&ensp;&ensp;&ensp;名
+                </div>
+            </td>
+            <td id="xm" colspan="2">
+                &ensp;
+            </td>
+            <td rowspan="6" style="overflow:hidden;vertical-align: middle; ">
+                <table style="clear: both;" width="100%" height="100%">
+                    <tr>
+                        <td style="border:0;width:25%;text-align:center;">
+                            <img onmouseover="openPhoto(this, event)" onmouseout="hid()" style="border: 1px solid;image-orientation: from-image;"
+                                 id="sfzzp" width="90px" height="105px" src=""/>
+                        </td>
+                        <td style="border:none;width:25%;text-align:center;">
+                            <img onmouseover="openPhoto(this, event)" onmouseout="hid()" style="border: 1px solid;image-orientation: from-image;"
+                                 id="gkzs" width="90px" height="105px" src=""/>
+                        </td>
+                        <td style="border:0;width:25%;text-align:center;">
+                            <img onmouseover="openPhoto(this, event)" onmouseout="hid()" style="border: 1px solid;image-orientation: from-image;"
+                                 id="rxh" width="90px" height="105px" src=""/>
+                        </td>
+                        <td style="border:0;width:25%;text-align:center;">
+                            <img onmouseover="openPhoto(this, event)" onmouseout="hid()" style="border: 1px solid;image-orientation: from-image;"
+                                 id="byzp" width="90px" height="105px" src=""/>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="text-align:center;">
+                            <label>身份证照片</label>
+                        </td>
+                        <td style="text-align:center;">
+                            <label>高考招生照片</label>
+                        </td>
+                        <td style="text-align:center;">
+                            <label>入学后照片</label>
+                        </td>
+                        <td style="text-align:center;">
+                            <label>毕业照片</label>
+                        </td>
+                    </tr>
+                    <tr class="sfzzp" hidden>
+                        <td colspan="2" style="text-align: center">
+                            <img onmouseover="openPhoto(this, event)" onmouseout="hid()" style="margin-left:5px;border: 1px solid;image-orientation: from-image;"
+                                 id="sfzzmzp" width="140px" height="80px" src=""/>
+                        </td>
+                        <td colspan="2" style="text-align: center">
+                            <img onmouseover="openPhoto(this, event)" onmouseout="hid()" style="margin-left:10px;border: 1px solid;image-orientation: from-image;"
+                                 id="sfzbmzp" width="140px" height="80px" src=""/>
+                        </td>
+                    </tr>
+                    <tr class="sfzzp" hidden>
+                        <td colspan="2" style="text-align: center">
+                            <label>身份证照片（正面）</label>
+                        </td>
+                        <td colspan="2" style="text-align: center">
+                            <label>身份证照片（背面）</label>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td colspan="4" style="text-align:center;margin-top:-10px"><a id="sfzzpA" onclick="showSfzzp()">查看身份证（正背面）照片</a></td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    曾 用 名
+                </div>
+            </td>
+            <td id="cym">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    姓名拼音(英文名)
+                </div>
+            </td>
+            <td id="ywm" colspan="2">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    性&ensp;&ensp;&ensp;&ensp;别
+                </div>
+            </td>
+            <td id="xb">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    身份证号
+                </div>
+            </td>
+            <td id="sfzh" colspan="2"></td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    出生日期
+                </div>
+            </td>
+            <td id="csrq">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    民&ensp;&ensp;&ensp;&ensp;族
+                </div>
+            </td>
+            <td id="mz" colspan="2">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    籍&ensp;&ensp;&ensp;&ensp;贯
+                </div>
+            </td>
+            <td id="jg">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    政治面貌
+                </div>
+            </td>
+            <td id="zzmm" colspan="2">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    入团时间
+                </div>
+            </td>
+            <td id="rdtsj">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    出 生 地
+                </div>
+            </td>
+            <td id="csd" colspan="2">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    户籍类别
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    宿 舍 号
+                </div>
+            </td>
+            <td id="ss_mc" style="width:13%;">
+                &ensp;
+            </td>
+            <td style="width:12%;">
+                <div align="center">
+                    宿舍电话
+                </div>
+            </td>
+            <td id="ssdh" style="width:25%;">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    港澳台代码
+                </div>
+            </td>
+            <td id="gat"></td>
+            <td>
+                <div align="center">
+                    联 系 人
+                </div>
+            </td>
+            <td id="lxr">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    邮政编码
+                </div>
+            </td>
+            <td id="yzbm">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    档案行号
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    联系地址
+                </div>
+            </td>
+            <td id="txdz" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    档案页号
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    联系电话
+                </div>
+            </td>
+            <td id="dh" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    招生季节
+                </div>
+            </td>
+            <td id="zsjj">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    电子邮箱
+                </div>
+            </td>
+            <td id="dzyx" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    准考证号
+                </div>
+            </td>
+            <td id="gkzkzh">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    考 生 号
+                </div>
+            </td>
+            <td id="gkksh">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    考生类别
+                </div>
+            </td>
+            <td id="kslb">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    健康状况
+                </div>
+            </td>
+            <td id="jkzk">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    考生特征
+                </div>
+            </td>
+            <td id="kstz" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    入学文化程度
+                </div>
+            </td>
+            <td id="whcd">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    生源省份
+                </div>
+            </td>
+            <td id="sysf" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    毕业类别
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    生源地区
+                </div>
+            </td>
+            <td id="syd" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    科类代码
+                </div>
+            </td>
+            <td id="xkml">
+                &ensp;
+            </td>
+
+            <td>
+                <div align="center">
+                    <span id="sydw_s">生源单位</span>
+                </div>
+            </td>
+            <td id="sydw" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    入学前学历
+                </div>
+            </td>
+            <td id="rxqxl">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    户口性质
+                </div>
+            </td>
+            <td id="hkxz">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    是否家庭困难
+                </div>
+            </td>
+            <td id="sfpk">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    家庭困难类型
+                </div>
+            </td>
+            <td id="jtpklx">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    资助申请类型
+                </div>
+            </td>
+            <td id="zzsqlx">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    家庭年总收入（元）
+                </div>
+            </td>
+            <td id="nzsr">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    家庭人均收入（元）
+                </div>
+            </td>
+            <td id="rjsr">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    家庭经济来源
+                </div>
+            </td>
+            <td id="srly" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    入学成绩
+                </div>
+            </td>
+            <td id="whcj">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    获知学校信息途径
+                </div>
+            </td>
+            <td id="hztj">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    特&ensp;&ensp;&ensp;&ensp;长
+                </div>
+            </td>
+            <td id="kstc">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    入学时间
+                </div>
+            </td>
+            <td id="bdtime">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    录取专业
+                </div>
+            </td>
+            <td id="lqzy">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    学&ensp;&ensp;&ensp;&ensp;制
+                </div>
+            </td>
+            <td id="xz">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    入学年份
+                </div>
+            </td>
+            <td id="rxnj">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    入学方式
+                </div>
+            </td>
+            <td id="rxfs">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    学习形式
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    培养类别
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    培养对象
+                </div>
+            </td>
+            <td id="pydx">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    培养层次
+                </div>
+            </td>
+            <td id="pycc">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    办学类别
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    办学形式
+                </div>
+            </td>
+            <td id="pyfs">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    学习年限
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    其它办学形式
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    主修外语语种
+                </div>
+            </td>
+            <td id="wyyz">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    主修外语级别
+                </div>
+            </td>
+            <td>
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    院(系)/部
+                </div>
+            </td>
+            <td id="yxb">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    行政班级
+                </div>
+            </td>
+            <td id="bjmc">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    专业方向
+                </div>
+            </td>
+            <td id="zyfxmc">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    主修计算机能力等级
+                </div>
+            </td>
+            <td id="jsjdj">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    辅导员
+                </div>
+            </td>
+            <td id="fdy">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    辅修专业
+                </div>
+            </td>
+            <td id="fxzy">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    辅修年级
+                </div>
+            </td>
+            <td id="fxnj">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    生源专业
+                </div>
+            </td>
+            <td id="syzy">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    宿舍信息
+                </div>
+            </td>
+            <td id="ssxx">
+                &ensp;
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div align="center">
+                    学籍卡编号
+                </div>
+            </td>
+            <td id="xjkbh">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    备&ensp;&ensp;&ensp;&ensp;注
+                </div>
+            </td>
+            <td id="bz" colspan="3">
+                &ensp;
+            </td>
+        </tr>
+        <tr id="jtxx" style="display: none">
+            <td>
+                <div align="center">
+                    所属教堂
+                </div>
+            </td>
+            <td id="ssjt">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    教堂联系人
+                </div>
+            </td>
+            <td id="jtlxr">
+                &ensp;
+            </td>
+            <td>
+                <div align="center">
+                    教堂联系人方式
+                </div>
+            </td>
+            <td id="jtlxrfs">
+                &ensp;
+            </td>
+        </tr>
+        </tbody>
+        <tfoot>
+        <tr class="H">
+            <td colspan="6">
+                &ensp;
+            </td>
+        </tr>
+        </tfoot>
+    </table>
+    <iframe style="display:none;" id="hidFrm" name="hidFrm"></iframe>
+</div>
+</body>
+</html>

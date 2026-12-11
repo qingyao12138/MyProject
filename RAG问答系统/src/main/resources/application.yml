@@ -1,0 +1,422 @@
+server:
+  port: 8080
+
+# Actuator 只用于内部指标采集（http.server.requests），不对外暴露 metrics/prometheus：
+# 那些端点会把内部 URI、耗时分布、JVM 细节全盘托出。前端要看的指标走
+# /api/system/metrics（仅管理员），由后端聚合后再给出。
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+
+spring:
+  # 上传上限。默认只有 1MB，而随手拍一页的扫描件就有 2~8MB，
+  # 直接报 "Maximum upload size exceeded"——连解析都进不去，更谈不上 OCR。
+  # 30MB 够一份 50 页的黑白扫描件；再大就走「先压缩再传」的产品约束。
+  servlet:
+    multipart:
+      max-file-size: 30MB
+      max-request-size: 30MB
+  datasource:
+    url: jdbc:postgresql://localhost:5432/student_rag
+    username: postgres
+    password: postgres
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      # 召回阶段并行化之后，单次问答会同时占用两条连接（idf 统计 + 关键词召回）。
+      # 默认池 10 在 6 个并发请求时就会打满，后来的请求要排队等 30 秒超时。
+      # 20 够支撑 10 路并发，再多也只是排队，不会再出现超时。
+      maximum-pool-size: 20
+      connection-timeout: 10000
+
+  ai:
+    # Spring AI 1.0 的模型选择器：两个 starter 并存时用它决定哪些 Bean 被创建。
+    # chat=ollama（默认，本地 qwen2.5:7b）；chat=openai（云端，配合 CHAT_PROVIDER=openai）。
+    # embedding 恒为 ollama：向量检索走本地 bge-m3，不随对话模型切换，也不产生云端费用。
+    #
+    # 注意：rag.model.local-first=true 时，网关根本不经过这里的 ChatModel Bean，
+    # 而是直连 Ollama 的 /api/chat（为了传 think 参数），实际使用的模型是
+    # rag.model.fallback-model（当前 qwen3.5:9b）。下面的 qwen2.5:7b 只在
+    # local-first 关掉、且 CHAT_PROVIDER=ollama 时才会被用到。
+    model:
+      chat: ${CHAT_PROVIDER:ollama}
+      embedding: ollama
+    ollama:
+      base-url: http://localhost:11434
+      chat:
+        model: qwen2.5:7b
+        # Spring AI 2.0：运行参数从 chat.options.* 扁平化到 chat.*（.options 中间层已移除）
+        temperature: 0.7
+        num-ctx: 4096
+      embedding:
+        model: bge-m3
+
+    # 云端对话模型（OpenAI 兼容协议）：DeepSeek / 通义 DashScope / 智谱 / 硅基流动等，
+    # 换供应商只改 base-url、api-key、model 三个值。
+    # 默认占位值保证 rag.chat.provider=local 时应用照常启动（Bean 建了但不被调用）；
+    # 真正启用见 docker-compose.yml 的 CHAT_PROVIDER / LLM_* 变量。
+    openai:
+      base-url: ${LLM_BASE_URL:https://api.deepseek.com}
+      api-key: ${LLM_API_KEY:sk-placeholder}
+      chat:
+        # Spring AI 2.0：模型名直接放 chat.model（1.0 必须放 options.model 的限制已随
+        # .options 层移除），写错时请求仍会落到官方 SDK 的默认模型，部署后留意首问
+        model: ${LLM_MODEL:deepseek-chat}
+        temperature: 0.7
+        # 关掉「思考」模式。火山方舟的 deepseek-v4-1-flash 默认先输出一段 reasoning_content
+        # 再给正文：一个简单问句要 8~15 秒，HyDE / 查询改写这两个"救助"环节直接超时失效，
+        # 摘要批处理更是慢到 35~70 秒/篇。设 none 后同一问句 1.4~2.4 秒返回，正文质量无差别
+        # （RAG 场景答案完全由检索到的资料约束，不需要模型自己推演）。
+        # 换成不支持该参数的供应商时删掉这一行即可（未知字段会被忽略）。
+        reasoning-effort: none
+        # Spring AI 2.0 的 completions-path 是死配置（2.0 改用 OpenAI 官方 SDK，固定拼
+        # /chat/completions，属性类里已无该字段）。多平台兼容靠 base-url 写对：
+        # DeepSeek=https://api.deepseek.com；火山方舟=https://ark.cn-beijing.volces.com/api/v3
+        # （SDK 拼出 /api/v3/chat/completions，与方舟一致）。
+      # 云端 embedding 无需开关：spring.ai.model.embedding=ollama（上方）已确保
+      # 只创建本地向量 Bean，OpenAI 的 EmbeddingModel 根本不会实例化——不存在
+      # "把 bge-m3 挤掉"的可能。旧版的 embedding.enabled 在 2.0 属性类中不存在，
+      # 是死配置，已删除。
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    # 走 slf4j 而不是 stdout：StdOutImpl 会把每条 SQL（含完整参数）直接打到控制台，
+    # 既绕过日志级别（关不掉），又把用户提问内容、检索参数全部留在 stdout。
+    # 需要看 SQL 时把下面 com.example.demo.mapper 的级别调到 DEBUG 即可。
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+security:
+  # 受信反向代理网段；空=谁都不信。Docker 部署时由 compose 传入 172.16.0.0/12
+  trusted-proxies: ${TRUSTED_PROXIES:}
+  # 代理共享密钥：nginx 注入 X-Proxy-Secret，只有匹配时才采信转发头。
+  # 只靠网段在 Docker NAT 下无法区分"经 nginx"和"直连 8080"（来源同为网桥网关）
+  proxy-secret: ${PROXY_SECRET:}
+
+jwt:
+  # 密钥必须从环境变量注入，**没有默认值**：缺失时应用直接启动失败。
+  # 为什么不能留默认值：yml 会进 Git，任何拿得到源码的人都能用它伪造 admin 令牌。
+  # 生成方式：openssl rand -hex 32（64 个十六进制字符 = 32 字节）
+  secret: ${JWT_SECRET}
+  # 8 小时。测评建议缩短窗口以降低泄露令牌的可利用时长；上限由 JwtUtil 强制为 24h
+  expiration: ${JWT_EXPIRATION_MS:28800000}
+  issuer: ${JWT_ISSUER:student-rag}
+
+# RAG 检索参数
+rag:
+  top-k: 3
+  # 原 min-similarity: 0.45 已删除。它是一段永远不会触发的死配置：
+  # bge-m3 对任何中文问句都给 0.55~0.78，向量分永远高于 0.45；
+  # 真正区分「有没有答案」的是重排分（rag.rewrite.min-rerank = 0.25）。
+  # 短期多轮：同一会话取最近几轮问答作为上下文
+  history-turns: 8
+  # 数据库接入：把业务库的数据搬进知识库（管理员在「数据库接入」页启用后才执行）
+  integration:
+    # JSON 导出器（数据库接入服务）的地址。后端跑在容器里、导出器跑在宿主机时用 host.docker.internal
+    exporter-base-url: ${EXPORTER_BASE_URL:http://host.docker.internal:8099}
+    # 与导出器约定的共享令牌（导出器的 exporter.api-token），留空表示导出器未开鉴权
+    api-token: ${EXPORTER_API_TOKEN:}
+    # 导出任务最长等待（秒）
+    export-timeout-seconds: ${EXPORT_TIMEOUT_SECONDS:900}
+    # 单个分块的目标字数
+    chunk-chars: 600
+  # 用户长期记忆（跨会话）
+  memory:
+    # 关闭后既不注入也不抽取，链路退化为此前只有会话内记忆的状态
+    enabled: true
+    # 每轮注入 prompt 的记忆条数
+    top-n: 6
+    # 规则没命中时让模型兜底抽取（异步，不阻塞回答）
+    llm-extract: true
+  hybrid:
+    # 关闭后退化为纯向量检索，用于 A/B 对比实验
+    enabled: true
+    # 每一路召回的条数
+    recall-k: 40
+    # 关键词通道粗筛池大小
+    keyword-pool: 60
+    # 关键词通道的实现方式：
+    #   tsvector  入库时 jieba 切词写 document_chunks.content_tsv，查询走 GIN 索引（默认）
+    #   position  逐块子串匹配，全表顺序扫（保留用于 A/B 对照）
+    # 切回 position 只需改这一行，不需要重建索引；改成 tsvector 前必须确认
+    # content_tsv 已回填（GET 里没有 missing 才算完），否则关键词通道整路为空。
+    keyword-mode: tsvector
+    # RRF 融合常数
+    rrf-k: 60
+    weight-vector: 1.0
+    weight-keyword: 1.0
+    # 原 keyword-bypass-coverage: 0.85 已删除：它的前提（向量分低于阈值时放行）
+    # 随 min-similarity 一起移除，字段本身全项目零引用。
+    # 标题信号：拿查询词去匹配文档标题（文件名），补上「正文里不写自己名字」的那一批资料。
+    # 学院官网的《城市管理专业介绍》正文从「培养目标：本专业培养……」开始，
+    # 全文没有「马克思主义学院」六个字，向量与关键词两路都召不回来。
+    title:
+      # 总开关。关闭后退回「向量 + 关键词」两路，用于 A/B
+      enabled: true
+      # 只在「名录类问句」（哪些专业 / 简介 / 机构设置……）上开。
+      # 关掉就变成所有问句都开，用于对照：实测通用金标 Hit@1 48.3%→44.2%
+      catalog-only: true
+      # 标题通道召回条数 / 每篇文档取几块
+      pool: 24
+      per-doc: 2
+      # 查询词在标题里的覆盖率门槛。低于它的文档不进标题通道：
+      # 门槛一松，「补考报名」这类只命中一个泛词的旧通知会把候选池挤满
+      min-coverage: 0.7
+      # 标题命中的文档在重排名额（pool-size）之外额外占几个位置。
+      # 实测 4 个进不来《教育科学学院_专业设置》，8 个漏《城市管理专业介绍》，
+      # 12 个时名录金标 Hit@1 93.3% / Hit@3 100%，通用金标无损，耗时 +50ms
+      quota: 12
+      # 交叉编码重排的输入是否前置标题
+      rerank-input: true
+      # 只在「名录类问句」上加标题前缀（哪些专业 / 简介 / 机构设置……）
+      prefix-catalog-only: true
+      # 标题覆盖率对最终分的乘性加成，0.5 表示标题全中最多加 50%
+      boost: 0.5
+    rerank:
+      # 向量分主导排序：关键词覆盖率对「标题型短块」天然偏高，权重给太大会压制正文块
+      weight-vector: 0.6
+      weight-coverage: 0.3
+      weight-phrase: 0.1
+      # bge-reranker 神经重排，服务不可用时自动降级为上面的特征加权
+      model-enabled: true
+      model-url: http://127.0.0.1:8010/rerank
+      # 实测 12 个真实分块（均值 379 字）稳态耗时约 1.2s。并发上来后单进程 ONNX
+      # 会互相抢核，压测并发 8 时单次涨到 3~6s，5s 会直接判超时→降级。
+      # 10s 覆盖「4 路并发 + 第二波排队 5s」的最坏情况；客户端侧另有 4 路并发的
+      # 信号量（RerankClient），排队 5s 拿不到许可才降级，不会无限拖慢问答。
+      timeout-ms: 10000
+      # 候选池 16 条。试过 12 条：Hit@5 从 67.5% 掉到 57.5%、MRR 0.528→0.456，
+      # 而耗时反而没降（少 4 条候选换不来更快，说明瓶颈不在条数而在单条推理）。
+      # 历年同名通知在收敛后仍可能占多个分块，池子小了最新那版会被整篇挤掉。
+      pool-size: 16
+  # 上下文扩展：小块检索、大窗生成
+  # top-k 从 5 降到 3 是配合父块一起调的：父块单条 700~1200 字（原来子块 400 字），
+  # 5 条父块要 4000 字以上，远超 total-chars 2600，后面的来源会被截成 500 字左右的残段，
+  # 等于白召回。3 条时预算按 1.6/1.3/1.05 分成 1053/856/691 字，每条都够装一个完整父块。
+  window:
+    enabled: true
+    # 优先取父块（整章 / 整段）。关掉退回「前后各带一块」，用于 A/B 对照
+    parent-enabled: true
+    # 向前/向后各带一块。父块缺失时才会走到这条路
+    before: 1
+    after: 1
+    # 单来源扩展后的字数上限，超出从最远的邻居开始丢
+    max-chars: 1200
+    # 送入模型的资料正文总预算，按来源数均分
+    total-chars: 2600
+    # 单来源保底 / 上限
+    min-chars: 500
+    max-per-source: 1200
+    # prompt 总预算（字）：num-ctx 6144 token ≈ 8200 中文字，扣掉生成额度（500~1500 token）
+    # 与思考余量后取 3500。超出后 ollama 会静默截断，先丢的常常是开头的系统提示
+    prompt-budget: 3500
+  # 查询改写：只在首轮低置信（本来就要拒答）时触发，正常提问零额外延迟
+  rewrite:
+    enabled: true
+    # 最多产出几条等价问法
+    variants: 3
+    # 超时即放弃改写，沿用首轮结果
+    timeout-ms: 4000
+    # 前三条资料里最高的重排分低于该值，才认为「没检索到」，触发改写重检。
+    # 只看首条会误判：正确资料也可能排在第二条
+    # 向量分不能用：bge-m3 对任何中文问句都给 0.55~0.78，与正确资料区间重叠
+    min-rerank: 0.25
+  # 自适应检索：按问题复杂度选检索深度。纯规则判定、零模型调用。
+  # 简单问题走轻链路（关摘要通道 + 收缩重排候选、跳过 HyDE），
+  # 复杂问题沿用完整链路并允许改写/HyDE 救助。
+  adaptive:
+    enabled: true
+    # 判为「简单」的字数上限（且必须是单分句）
+    simple-max-chars: 16
+    # 判为「复杂」的字数下限；到了这个长度，限定条件多，直接上完整链路
+    complex-min-chars: 30
+    # 简单问题的重排候选池上限。重排是最贵的一段，候选越少越快
+    lite-rerank-pool: 12
+  # 校园知识图谱（GraphRAG）：检索的补充通道。
+  # 问句点名实体时沿关系边取一跳事实，补多跳问题（问部门答事项、问课程答教室）。
+  # 数据源是结构化的：部门表、导航表、文档归属、课表 CSV，不做通用 NER。
+  graph:
+    enabled: true
+    # 一次最多匹配几个实体
+    max-matched: 6
+    # 一次最多带出几条关系
+    max-edges: 16
+    # 拼进上下文的事实行数上限
+    max-context-lines: 12
+    # 可选的结构化数据目录（课表 CSV）；不存在时只从数据库构图谱
+    data-dir: /import/student
+  # 多意图拆解：一句话问了好几件事时拆成子问题分别召回、让模型逐件作答。
+  # 两道门：先看有没有多个问号或「另外/顺便」这类并列标记（零延迟），
+  # 通过预筛的才花一次小模型调用判断是否真要拆
+  multi-intent:
+    enabled: true
+    # 最多拆几个。再多会让召回池被稀释（3 个已覆盖绝大多数复合提问）
+    max-sub-questions: 3
+    # 它挡在检索前面，超时按单意图走，不让用户等。
+    # 实测热态 <1s，但服务刚启动时模型首次加载要 2~4s，3s 会误伤第一批复合提问，留到 4s
+    timeout-ms: 4000
+  # 领域同义词：只加宽关键词召回，不参与覆盖率打分
+  synonym:
+    enabled: true
+    max-extra: 6
+    # 只在查询词 ≤3 个时补别名：词多时补别名会让「只匹配别名」的块混进候选池
+    max-terms: 3
+  # 文档摘要索引：块之上的粗粒度召回层。
+  # 分块检索回答「哪段话有答案」，摘要索引回答「哪份资料讲这件事」。
+  # 建库命令：POST /api/knowledge/summaries/build?mode=extractive（铺满）→ mode=llm（精化）
+  summary:
+    enabled: true
+    # 文档级粗筛几篇。8 篇 × 2 块 = 16 条候选，与向量通道（40 条）同量级，再多候选池会被灌满
+    doc-k: 8
+    # 每篇文档取几块（按与查询的向量距离取，不取开头几块）
+    per-doc: 2
+    # 摘要相似度门槛。bge-m3 对任何中文问句都给 0.4~0.6，没门槛等于给每个问题塞十几条沾边的块
+    min-score: 0.55
+    # RRF 权重，比向量/关键词通道（1.0）低：摘要只证明文档对题，不证明这一块对题
+    weight: 0.8
+    # 重排补位配额。开着能让文档级问题（哪份资料规定了X）多进 1 题、MRR +0.042，
+    # 但在 120 题通用金标上 -2 Hit@3，主基准优先 → 默认关。改 4 可复现那组实验
+    quota: 0
+  # HyDE：先让模型写一段「资料里会怎么写这段答案」，再用它去检索。
+  # 与查询改写的分工：改写解决用词不同，HyDE 解决句式与抽象层级不同。
+  hyde:
+    enabled: true
+    # low-confidence：只在首轮低置信（本来就要拒答）时触发，正常提问零额外延迟
+    # always：每个问题都跑，用于 A/B 测上限（多一次模型往返，约 1~2s）
+    mode: low-confidence
+    # 假设答案字数上限。超过 200 字无关内容会把向量稀释，实测反而不如不跑
+    max-chars: 160
+    # 超时即放弃，沿用首轮结果
+    timeout-ms: 6000
+  # 对话模型兜底：云端不可用（配额打满 429 / 网络挂住）时切本地 Ollama。
+  # 整条链路只有"生成"依赖外部，检索与向量化都在本地，所以这一处兜底就能救回整个系统。
+  # 实测触发过：火山方舟安全体验模式额度用尽，全部问答在 3.8 秒后返回 400。
+  model:
+    # 【当前模式：本地优先】所有问答直接走本地 Ollama，不碰云端。
+    # 回云端优先：本行改 false，并把 .env 的 CHAT_PROVIDER 改回 openai。
+    # 演示 / 答辩 / 断网环境建议保持 true——连 429 的往返都省了。
+    local-first: true
+    # 本地模型的思考档位：off / low / medium / high
+    # 思考过程走 SSE 的 thinking 事件单独推送，不混进答案。
+    # 同一道计数题实测：off ≈5s、low 13.8s、medium 19.9s、high 35.4s（不带档位的 true 更慢，
+    # 曾到 97s）。9B 在这张卡上每秒约 26 token，思考长度直接决定可不可用，默认 low。
+    think-level: ${THINK_LEVEL:off}
+    # 开思考时用的上下文预算。必须明显大于 fallback-num-ctx：ollama 的 num_ctx 是
+    # 「提示词 + 思考 + 正文」的总预算，4096 下思考会把正文挤没，只剩推理草稿。
+    think-num-ctx: 8192
+    # 关掉后行为与以前完全一致（失败即报错），便于对比
+    fallback-enabled: true
+    # 本地备胎。容器内由 docker-compose 覆写成 host.docker.internal
+    fallback-model: qwen2.5:7b
+    fallback-base-url: http://localhost:11434
+    # 关思考 / 思考超时降级重答时用的上下文窗口。
+    # 语料扩容到 150+ 份后，RAG prompt 本身已达 7000+ token（2026-11-18 实测 7086），
+    # 4096 会被 Ollama 直接以 400 拒绝：「request exceeds the available context size (4096)」。
+    # 2026-12-08：从 8192 降到 6144 以提高并行度（8GB 卡只剩约 1GB KV，8192 只能开 1 路）。
+    # 配套把 window.prompt-budget 从 4800 字降到 3500 字，保证 prompt+生成不超 6144。
+    fallback-num-ctx: 6144
+    # 连续失败 2 次即熔断：429 是确定性错误，不熔断的话每个问题都要先等一次重试（约 3.7s）
+    failure-threshold: 2
+    # 熔断 60 秒内不再尝试云端
+    cooldown-ms: 60000
+    # 单次同步调用超时（云端"连接挂住"时兜底，流式不走这条路径）
+    call-timeout-ms: 120000
+    # 开思考时的硬超时：超过就放弃这轮思考、关掉思考重答。
+    # 不能简单放宽到 300 秒——9B 遇到"资料里没有确切答案"会一直找，
+    # 实测熄灯时间题思考 192 秒 / 19464 字，把 8192 预算吃光后正文 0 字、直接报错；
+    # 同一题关掉思考 8.7 秒就答对。正常难问题 42~96 秒，150 秒以上基本都在原地打转
+    think-timeout-ms: 150000
+  # 扫描件 OCR：Tika 只认文字层，红头文件扫描件抽出来是空的但不报错，
+  # 文档照样入库、内容为空，事后极难发现。正文过短时转给 OCR 服务重抽一遍。
+  # 服务单独跑在 tools/ocr_server.py（容器 ocr，端口 8011）；
+  # 关掉它就退回「扫描件入库为空白」的旧行为，用于对比演示。
+  ocr:
+    enabled: true
+    url: http://127.0.0.1:8011/ocr
+    # 一份 20 页扫描件实测 20~40 秒。上传是低频写操作，等得起
+    timeout-ms: 120000
+    # 正文总字数低于此值判为「没有文字层」。库内正常 PDF 平均 6698 字，
+    # 残缺的几篇只剩 56~445 字，两档离得很远
+    min-chars: 500
+    # 第二条判据：每页平均字数。防「带页码书签的扫描件」总字数过线但正文为空
+    min-chars-per-page: 60
+    # 原 max-pages: 50 已删除：RagProperties 里的字段全项目零引用（死配置），
+    # OCR 实际按文档页数全量处理。加页数上限需要动解析器，见手册已知局限。
+  # 本地依赖自举：DemoApplication 启动时自动把数据库 / Ollama / 重排服务带起来。
+  # 默认关闭——它会在容器 refresh 前 spawn 出 docker compose / ollama serve / npm run dev，
+  # 启动可阻塞数分钟、子进程与 JVM 生命周期绑死，作为「系统」不可部署。
+  # 一键演示时显式开启：--rag.bootstrap.enabled=true
+  # 只对本机地址生效（连远程库或远程 ollama 时自动跳过）。
+  bootstrap:
+    enabled: false
+    postgres:
+      enabled: true
+      # 与 docker-compose.yml 的 container_name 一致
+      container: rag-postgres
+      # 容器不存在时在这里执行 docker compose up -d postgres
+      compose-dir: .
+      # Docker Desktop 没开时尝试拉起；留空则只试 docker start
+      docker-desktop: C:/Program Files/Docker/Docker/Docker Desktop.exe
+      # 冷启动 + init.sql 首次执行留足余量
+      timeout-seconds: 90
+    ollama:
+      enabled: true
+      binary: ollama
+      # 留空 = 自动用项目内的 ollama_data/models（模型跟着项目走，换机器不用改配置）。
+      # 只有模型放在项目外、或想复用系统 ~/.ollama 时才填绝对路径。
+      models-dir: ""
+      # 启动后校验 qwen2.5:7b / bge-m3 是否已下载，缺了只告警（自动 pull 动辄数 GB）
+      check-models: true
+      timeout-seconds: 60
+    rerank:
+      enabled: true
+      # 留空按「专用 venv → 项目 .venv → PATH 里的 python」顺序探测
+      python: ""
+      script: tools/rerank_server.py
+      # 首次加载 ONNX 计算图约 2s，冷盘时更久
+      timeout-seconds: 120
+    frontend:
+      # 拉起 Vite dev server。不替你 npm install，也不替你 build：只负责起服务
+      enabled: true
+      # 用 --strictPort 钉死，被占用时直接失败，避免 Vite 漂到 5174 而这边等 5173
+      port: 5173
+      dir: frontend
+      # Windows 下会自动套 cmd /c（npm 实际是 npm.cmd）
+      npm: npm
+      timeout-seconds: 120
+      # 答辩演示时打开可省一次手动双击；平时建议 false，免得每次重启弹标签页
+      open-browser: false
+  # 查询缓存：同一句话被反复问时省掉检索与重排
+  cache:
+    enabled: true
+    # 检索结果 5 分钟。知识库增删改会主动清空，这里只兜底
+    retrieval-ttl-seconds: 300
+    # 答案 3 分钟。仅对「无历史、无记忆、不含人称代词」的独立问题生效
+    answer-ttl-seconds: 180
+    max-entries: 256
+    # 语义缓存：字面不同、意思相同的问题复用答案。
+    # 比如「图书馆几点开门」「图书馆开放时间」「图书馆什么时候开馆」共用一份答案。
+    # 命中时跳过整条检索+生成（约 20 秒），代价是未命中时多一次 embedding（约 50~100ms）。
+    semantic-enabled: true
+    # 0.92：同义改写实测通常 0.90~0.96；「校园卡补办」vs「毕业证补办」约 0.80~0.88，不会误配。
+    # 另外要求引用的文档集合完全一致，避免答案里的 [1][2] 指到别的文档上。
+    semantic-threshold: 0.92
+    semantic-ttl-seconds: 180
+    semantic-max-entries: 512
+
+logging:
+  level:
+    # 原来是 DEBUG：每条问答的提示词、检索参数全部落日志，既拖慢又泄露用户提问。
+    # 排查框架问题时临时调 DEBUG，平时保持 INFO。
+    org.springframework.ai: INFO
+    com.example.demo.mapper: INFO

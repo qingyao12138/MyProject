@@ -1,0 +1,268 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.1</version>
+        <relativePath/> <!-- lookup parent from repository -->
+    </parent>
+    <groupId>org.example</groupId>
+    <artifactId>Demo</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <name>Demo</name>
+    <description>Demo</description>
+    <url/>
+    <licenses>
+        <license/>
+    </licenses>
+    <developers>
+        <developer/>
+    </developers>
+    <scm>
+        <connection/>
+        <developerConnection/>
+        <tag/>
+        <url/>
+    </scm>
+    <properties>
+        <java.version>21</java.version>
+        <spring-ai.version>2.0.0</spring-ai.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.ai</groupId>
+                <artifactId>spring-ai-bom</artifactId>
+                <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <!-- Spring Boot Web -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- Spring Security -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+
+        <!-- PostgreSQL -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- MyBatis-Plus：Boot 4 必须用专用 boot4-starter（3.5.15+ 才兼容 Boot 4），
+             分页拦截器自 3.5.9 起拆到 jsqlparser 模块，需配套引入且版本一致 -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot4-starter</artifactId>
+            <version>3.5.17</version>
+        </dependency>
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
+            <version>3.5.17</version>
+        </dependency>
+
+        <!-- Spring AI Ollama -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-ollama</artifactId>
+        </dependency>
+
+        <!--
+            云端对话模型（OpenAI 兼容协议）：DeepSeek / 通义 DashScope / 智谱 / 硅基流动
+            都兼容这套协议，换供应商只改配置不改代码。
+            默认不启用（rag.chat.provider=local），启用后向量化仍走上面的 Ollama bge-m3。
+        -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-openai</artifactId>
+        </dependency>
+
+        <!-- Spring AI PGVector starter：自升级 Spring AI 2.0 起移除。
+             引入过但从未使用其 VectorStore 抽象——混合检索需要 RRF 融合，
+             SQL 手写在 ChunkSearchMapper（向量以字面量经 PgVectors 传入）。
+             保留只会把 Spring AI 2.0 的 VectorStore 自动配置和它的依赖树拖进类路径。 -->
+
+        <!-- JWT -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>0.12.6</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>0.12.6</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>0.12.6</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- Apache Tika
+             CVE-2025-66516（CVSS 10.0，PDF 内嵌 XFA 的 XXE，可读文件/SSRF）的处置：
+             tika-core 与 tika-parser-pdf-module 1.13~3.2.1 都受影响，修复版是 3.2.2。
+             本项目没有直接升 3.x：Tika 3 依赖 PDFBox 3，而表格抽取用的 tabula 1.0.5
+             绑定 PDFBox 2.x，两者包名相同、API 不兼容，硬升会让 document_tables（NL2SQL
+             的数据源）整体失效。
+             改为**把受影响的 pdf 模块从依赖树里移除**：本项目所有 PDF 在
+             DocumentParseServiceImpl 里按 MIME 强制走 PDFBox+tabula 专用通道，
+             从不调用 Tika 的 PDF 解析器；移除后即使未来代码误把 PDF 交给 Tika，
+             也只会解析失败，而不会触发 XFA XXE。
+             等 tabula 支持 PDFBox 3（或换成其他表格抽取方案）后，再整体升级 Tika 3.2.2+。 -->
+        <dependency>
+            <groupId>org.apache.tika</groupId>
+            <artifactId>tika-core</artifactId>
+            <version>2.9.4</version>
+        </dependency>
+        <dependency>
+            <groupId>org.apache.tika</groupId>
+            <artifactId>tika-parsers-standard-package</artifactId>
+            <version>2.9.4</version>
+            <exclusions>
+                <!-- 受影响模块：XFA XXE 的入口。本项目的 PDF 不走 Tika，移除即可 -->
+                <exclusion>
+                    <groupId>org.apache.tika</groupId>
+                    <artifactId>tika-parser-pdf-module</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+
+        <!--
+            PDF 表格抽取：tabula-java。lattice 算法靠页面上的表格线定界（精确），
+            失败时退到 stream 算法按文字对齐猜列（无框表格）。见 DocumentParseServiceImpl。
+        -->
+        <dependency>
+            <groupId>technology.tabula</groupId>
+            <artifactId>tabula</artifactId>
+            <version>1.0.5</version>
+        </dependency>
+        <!-- tabula 传递引入的是旧版 pdfbox，这里锁定到 2.x 线最新（2.0.36，2026-03），
+             修掉 2022 年旧版累积的一批 PDF 解析缺陷；tabula 只用 2.0.x 线内稳定 API，兼容 -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>2.0.36</version>
+        </dependency>
+
+        <!-- 中文分词：混合检索的关键词通道使用 -->
+        <dependency>
+            <groupId>com.huaban</groupId>
+            <artifactId>jieba-analysis</artifactId>
+            <version>1.0.2</version>
+        </dependency>
+
+        <!-- Lombok -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- Validation -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- AspectJ 织入：审计日志切面（@AuditLog）。Spring Boot 4 移除了
+             spring-boot-starter-aop，@Aspect 的织入需要直接依赖 aspectjweaver
+             （版本由 Boot 4 BOM 管理）；spring-aop 本体已含在 starter-web 里 -->
+        <dependency>
+            <groupId>org.aspectj</groupId>
+            <artifactId>aspectjweaver</artifactId>
+        </dependency>
+
+        <!-- Actuator：自动埋点 http.server.requests（每个接口的请求数/耗时/状态码），
+             系统状态页从这里聚合，不用在业务代码里手工计时 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
+        <!-- Test -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+            <!--
+              锁定 surefire 版本：本地 Maven 仓库未缓存 Spring Boot 3.5.0 默认指定的
+              3.5.3，离线构建会失败。锁定到仓库中已有的 3.5.6，版本语义一致。
+              同时排除需要完整 Spring 上下文的上下文加载测试（依赖数据库），
+              该类由黑盒接口测试覆盖。
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.6</version>
+                <configuration>
+                    <excludes>
+                        <exclude>**/DemoApplicationTests.java</exclude>
+                    </excludes>
+                    <!-- @{argLine} 为延迟求值，使 JaCoCo 的 agent 参数能注入进来；
+                         若直接写死 argLine 会覆盖 JaCoCo 设置的属性，导致覆盖率数据缺失 -->
+                    <argLine>@{argLine} -Dfile.encoding=UTF-8</argLine>
+                </configuration>
+            </plugin>
+            <!-- 代码覆盖率：执行 prepare-agent 与 report 两个目标 -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.12</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                        <configuration>
+                            <!--
+                              JaCoCo agent 的 destfile 走 JVM 命令行参数传递，路径含中文时会
+                              静默失败（不报错，但 target 下始终没有 .exec）。项目位于
+                              「E:\毕业设计」，故把执行数据放到系统临时目录（纯 ASCII 路径）。
+                            -->
+                            <destFile>${env.TEMP}/student-rag-jacoco.exec</destFile>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                        <configuration>
+                            <dataFile>${env.TEMP}/student-rag-jacoco.exec</dataFile>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+</project>

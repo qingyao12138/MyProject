@@ -1,0 +1,64 @@
+{
+  "meta": {
+    "levels": [
+      1,
+      8
+    ],
+    "durationMs": 60000,
+    "questions": 200,
+    "tokens": 30,
+    "baseUrl": "http://127.0.0.1:8080"
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "elapsedMs": 63891,
+      "requests": 3,
+      "ok": 3,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.05,
+      "okQps": 0.05,
+      "successRate": 100,
+      "total": {
+        "p50": 20413,
+        "p90": 25233,
+        "p95": 25233,
+        "p99": 25233,
+        "max": 25233
+      },
+      "ttft": {
+        "p50": 1539,
+        "p95": 4029
+      },
+      "refused": 0,
+      "cacheHit": 0
+    },
+    {
+      "concurrency": 8,
+      "elapsedMs": 127910,
+      "requests": 11,
+      "ok": 11,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.09,
+      "okQps": 0.09,
+      "successRate": 100,
+      "total": {
+        "p50": 65722,
+        "p90": 94147,
+        "p95": 95269,
+        "p99": 95269,
+        "max": 95269
+      },
+      "ttft": {
+        "p50": 3350,
+        "p95": 5732
+      },
+      "refused": 0,
+      "cacheHit": 0
+    }
+  ]
+}

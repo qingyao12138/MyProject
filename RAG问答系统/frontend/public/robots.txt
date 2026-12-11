@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+# 接口与后台数据不参与收录
+Disallow: /api/

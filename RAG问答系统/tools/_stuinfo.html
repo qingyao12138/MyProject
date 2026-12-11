@@ -1,0 +1,174 @@
+
+
+
+
+
+
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+<html>
+  <head>
+    <base href="http://jwgl.xync.edu.cn:80/">
+    
+    <title>个人事务</title>
+    
+	<meta http-equiv="pragma" content="no-cache">
+	<meta http-equiv="cache-control" content="no-cache">
+	<meta http-equiv="expires" content="0">
+    
+ 	<link rel="stylesheet" type="text/css" href="http://jwgl.xync.edu.cn:80/custom/skin/simple/ymPrompt.css"></link>
+	<link rel="stylesheet" type="text/css" href="http://jwgl.xync.edu.cn:80/css/Form.css"></link>
+	<link rel="stylesheet" type="text/css" href="http://jwgl.xync.edu.cn:80/themes/default/css/green/green_DataTable.css" ></link>
+	<link rel="stylesheet" type="text/css" href="http://jwgl.xync.edu.cn:80/oa/desktop/desktop.css"></link>
+
+	<script type="text/javascript" src="http://jwgl.xync.edu.cn:80/custom/js/jquery.js"></script>
+	<script type="text/javascript" src="http://jwgl.xync.edu.cn:80/custom/js/ymPrompt.js"></script> 
+	<script type="text/javascript" src="../js/Window.js"></script>
+	
+	<script type="text/javascript">
+
+		/** 学生的桌面，这两块合并成一块，叫“个人事务”。包括：个人信息、待阅消息、待处理事务、在处理事务、修改密码。
+		其中：
+		1、个人信息，调用“学生学籍”里的“基本信息”页面，并在页面上增加“增改”按钮，单击后调用“增改个人信息”；
+		2、待处理事务，在处理事务就是目前的“待办工作”和“在办工作”。
+		*/
+		jQuery(document).ready(function(){
+			showDailyWorkInfo();
+		})
+		
+		function showDailyWorkInfo() {
+			var url = "http://jwgl.xync.edu.cn:80/frame/desk/getDailyWorkInfo.action";
+			var params = "";
+			jQuery.ajax({
+				type: "POST",
+				url: url,
+				data: params, 
+				dataType: "text",
+				async: false,
+				success: myDailyWorkInfo
+			})				
+			
+			function myDailyWorkInfo(response) {
+				var result = JSON.parse(response); 
+				var noreads = result["NEWS"]; // 待阅读消息
+				//var todo = result["TODO"];    // 待办理工作
+				//var doing = result["DOING"];  // 在办理工作
+				//var done = result["DONE"];    // 已办理工作
+				jQuery("#noreads").html(noreads);
+				//jQuery("#todo").html(todo);
+				//jQuery("#doing").html(doing);
+				//jQuery("#done").html(done);
+			}
+			
+		}		
+		
+		function doHandler(url) {
+			//alert(">> url = " + url);
+			window.document.location.href = url;
+		}
+
+		// 个人信息
+		function doPersonalInfo(){
+			// http://kingo154:8081/KingoJW/student/stu.xsxj.xjda.jbxx.html?menucode=JW13020101
+			var url = "http://jwgl.xync.edu.cn:80/student/stu.xsxj.xjda.jbxx.html";
+			var result = window.showModalDialog(url, null, "dialogWidth=800px;dialogHeight=600px;status=no;help=no;scroll=no;toolbar=no;menubar=no;scrollbars=no;location=no");
+		}
+
+		// 修改密码
+		function doModifyPassword() 
+		{
+		/*	
+			var url = "http://jwgl.xync.edu.cn:80/frame/desk/showUserModifyPassword.action";
+			var obj = new Object(); 
+			var result = window.showModalDialog(url, obj, "dialogWidth=420px;dialogHeight=310px;status=no;help=no;scroll=no;toolbar=no;menubar=no;scrollbars=no;location=no");
+		*/
+			var theURL,Tform,winName,w,h;
+			theURL="http://jwgl.xync.edu.cn:80/frame/desk/showUserModifyPassword.action";
+			w=420,h=310;
+			Tform="width="+w+",height="+h;
+			winName="修改密码";
+			pop=window.open(theURL,winName,Tform);
+			 // alert(screen.width)
+			pop.moveTo((screen.width-w)/2,(screen.height-h)/2);	
+		}
+
+		// 待阅读消息		
+		function showOnlineMessage() {
+			window.document.location.href = "http://jwgl.xync.edu.cn:80/common/popmsg/popmsg.getReceiveLog.jsp";
+		}
+		
+		function showDWPage(workflag){
+			window.document.location.href = "http://jwgl.xync.edu.cn:80/frame/Dailywork.jsp?workflag=" + workflag ; 
+		}
+		
+	</script>
+
+  </head>
+  
+  <body>
+	
+	<div id="content">
+	
+		<table width='100%' border="0" cellpadding='0' style="BORDER-COLLAPSE: collapse">
+		<tbody>
+		<tr valign="top">
+		<td valign="top" width="50%" style="border-bottom: none;">
+			<table width='100%' border="0" cellpadding='0' style="BORDER-COLLAPSE: collapse">
+				<tbody>
+					<tr style="height: 21px; line-height: 21px;	padding-top: 5px; display: none;">
+						<td class="tdLeft" style="padding-top: 5px;">
+							&ensp;<img src="/images/news-nav.gif"></img>&ensp;
+							<a href="javascript:void(0);"  onclick="javascript:doPersonalInfo();">
+								个人信息
+							</a>
+						</td>
+					</tr>
+					<tr>
+						<td class="tdLeft" style="padding-top: 5px;">
+							&ensp;<img src="/images/news-nav.gif"></img>&ensp;
+							<a href="javascript:void(0);" onclick="doModifyPassword();">
+								修改密码
+							</a>
+						</td>
+					</tr>
+					<tr>
+						<td class="tdLeft" style="padding-top: 5px;">
+							&ensp;<img src="/images/news-nav.gif"></img>&ensp;
+				    		<a href="javascript:void(0)" onclick="showOnlineMessage();">
+				    			待阅读消息(<span id="noreads">0</span>)
+				    		</a>
+						</td>
+					</tr>
+				</tbody>
+	        </table>
+		</td>
+		<td valign="top" width="50%" style="border-bottom: none; display: none;">
+			<table width='100%' border="0" cellpadding='0' style="BORDER-COLLAPSE: collapse">
+				<tbody>
+					<tr>
+			    		<td>
+			    		&ensp;<img src="../images/news-nav.gif"></img>&ensp;
+			    		<a href="javascript:void(0)" onclick="showDWPage('TODO');">待办理工作(<span id="todo">0</span>)</a>
+			    		</td>
+			    	</tr>
+			    	<tr>
+			    		<td>
+			    		&ensp;<img src="../images/news-nav.gif"></img>&ensp;
+			    		<a href="javascript:void(0)" onclick="showDWPage('DOING');">在办理工作(<span id="doing">0</span>)</a>
+			    		</td>
+			    	</tr>
+			    	<tr>
+			    		<td>
+			    		&ensp;<img src="../images/news-nav.gif"></img>&ensp;
+			    		<a href="javascript:void(0)"  onclick="showDWPage('DONE');">已办理工作(<span id="done">0</span>)</a>
+			    		</td>
+			    	</tr>
+				</tbody>
+	        </table>
+		</td>
+		</tr>
+		</tbody>
+		</table>
+	</div>	
+
+  </body>
+</html>

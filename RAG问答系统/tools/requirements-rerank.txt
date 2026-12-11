@@ -1,0 +1,8 @@
+# 重排服务（tools/rerank_server.py）的 Python 依赖。
+# 新建环境：python -m venv .venv && .venv\Scripts\pip install -r tools\requirements-rerank.txt
+# 版本号取的是验证通过的组合（Python 3.13 / Windows），下限放开以兼容 3.10~3.12。
+numpy>=1.24
+onnxruntime>=1.17
+fastapi>=0.110
+uvicorn>=0.29
+tokenizers>=0.15

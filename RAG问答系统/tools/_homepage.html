@@ -1,0 +1,460 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+<!DOCTYPE html>
+<html>
+<head>
+	<title>平台首页</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+	<meta http-equiv="pragma" content="no-cache">
+	<meta http-equiv="cache-control" content="no-cache">
+	<meta http-equiv="expires" content="0">
+	<meta http-equiv="keywords" content="青果软件,智慧校园,教学管理,教务系统">
+	<meta http-equiv="description" content="教学管理服务平台">
+
+	<link rel="stylesheet" type="text/css" media="screen" href="../../custom/bootstrap/css/bootstrap.min.css"/>
+	<link rel="stylesheet" type="text/css" media="screen" href="../../custom/font-awesome/css/font-awesome.min.css"/>
+	<link rel="stylesheet" type="text/css" media="screen" href="css/homepage.css?v=251118"/>
+	<link rel="stylesheet" type="text/css" media="screen" href="css/homepage.plus.css?v=251118"/>
+
+	<style type="text/css">
+		#div_recommend { height: 180px; }
+		#desk_recomend { height: 145px; overflow: hidden; }
+		.div_wapper {
+			background-color: #FFFFFF;
+			margin-bottom: 0px;
+			border-radius: 10px;
+		}
+		.div_header {
+			border-radius: 10px;
+		}
+		div.col-xs-12,div.col-xs-6,div.col-xs-10,div.col-xs-2 {
+			padding-left: 0px;
+			padding-right: 0px;
+			border-radius: 10px;
+		}
+		#desk_recentlyusemenu {
+			height: 145px;
+			width: 100%;
+			overflow: auto;
+		}
+
+		.line {
+			background: red;
+			width: 4px;
+			height: 16px;
+			position: relative;
+			float: right;
+		}
+	</style>
+
+</head>
+
+<body class="homepage-body" style="background-color: #F5F5F5;text-align: center">
+
+<div class="container-fluid">
+	<div class="row container" style="display: none;">
+		<div class="col-xs-12">
+			
+		</div>
+	</div>
+
+	<div class="row container">
+
+		<div class="col-xs-6" style="display: flex; gap: 15px;">
+
+			<div class="card" id="card_taskapply">
+				<div class="left-section">
+					<picture style="width:120px;height: 120px;position: relative;">
+
+						<img src="../../custom/css/blue/images/H_ybsx.png" style="width:120px;height: 120px;position: relative;top: 50%; left: 50%; transform: translate(-50%, -50%);"/>
+					</picture>
+				</div>
+				<div class="right-section">
+					<div class="right-top">
+						<h3>已申办事项</h3>
+					</div>
+					<div class="right-bottom">
+						<h3 id="task_apply">0</h3>
+						<p></p>
+					</div>
+				</div>
+			</div>
+
+			<div class="card" id="card_messages">
+				<div class="left-section">
+					<picture style="width:120px;height: 120px;position: relative;">
+
+						<img src="../../custom/css/blue/images/H_xxtx.png" style="width:120px;height: 120px;position: relative;top: 50%; left: 50%; transform: translate(-50%, -50%);"/>
+					</picture>
+				</div>
+				<div class="right-section">
+					<div class="right-top">
+						<h3>我的消息</h3>
+					</div>
+					<div class="right-bottom">
+						<h3 id="messages_noread">0</h3>
+						<p></p>
+					</div>
+				</div>
+			</div>
+
+		</div>
+
+		<div class="col-xs-6">
+			<div class="div_wapper main-card" id="div_recommend" style="margin-bottom: 0px">
+				<ul id="myServiceTab" class="nav nav-tabs" style="padding-left: 4px">
+					<li class="active">
+						<a href="#desk_recentlyusemenu" data-toggle="tab" onclick="changeHistoryFocus(1)"><span id="tab_recentlyusemenu">历史使用</span></a>
+					</li>
+					<li>
+						<a href="#desk_recomend" data-toggle="tab" onclick="changeHistoryFocus(2)"><span id="tab_recomend">关注服务</span></a>
+					</li>
+					<span class="more" id="mt_recentlyusemenu" style="float:right; padding-top: 10px;display: none"><i class="fa fa-bars"></i></span>
+					<span class="more" id="mt_myservice" style="float:right; padding-top: 10px;display: none"><i class="fa fa-bars" style="font-size: 16px"></i></span>
+				</ul>
+				<div id="myServiceTabContent" class="tab-content">
+					<div class="tab-pane fade in active content" id="desk_recentlyusemenu"  >
+						<div>
+							<div class="leftmove" onclick="moveleft4His()" style="height: 125px; line-height: 125px;">
+                                <img src="/frame/images/left-arrow-circle-blue.png" style="width: 24px; height: 24px">
+                            </div>
+							<div id="desk_history_content" style="height: 125px;">
+
+							</div>
+							<div class="rightmove" onclick="moveright4His()" style="height: 125px; line-height: 125px;">
+                                <img src="/frame/images/right-arrow-circle-blue.png" style="width: 24px; height: 24px">
+                            </div>
+						</div>
+					</div>
+					<div class="tab-pane fade content" id="desk_recomend"  >
+						<div>
+							<div class="leftmove" onclick="moveleft4Focus()" style="height: 125px; line-height: 125px;">
+                                <img src="/frame/images/left-arrow-circle-blue.png" style="width: 24px; height: 24px">
+                            </div>
+							<div id="desk_recomend_content" style="height: 125px;">
+
+							</div>
+							<div class="rightmove" onclick="moveright4Focus()" style="height: 125px; line-height: 125px;">
+                                <img src="/frame/images/right-arrow-circle-blue.png" style="width: 24px; height: 24px">
+                            </div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+	</div>
+
+	<div class="row container" style="display: none;">
+		<div class="col-xs-12">
+			<div class="desk_content main-card" id="desk_workprocessing" style="display: none;">
+				loading...
+			</div>
+		</div>
+	</div>
+
+	<div class="row container">
+		<div class="col-xs-6">
+			<div class="div_wapper main-card" id="div_notice">
+				<ul id="myNoticeTab" class="nav nav-tabs"  style="padding-left: 4px;">
+					<li class="active">
+						<a href="#desk_notice" data-toggle="tab" onclick="changeNoticeDocument(1)"><span id="tab_notice">通知公告</span></a>
+					</li>
+					<li>
+						<a href="#desk_rule" data-toggle="tab" onclick="changeNoticeDocument(3)"><span id="tab_rule">管理规定</span></a>
+					</li>
+					
+					<span class="more" id="mt_schoolnotice" style="float:right; padding-top: 10px"><i class="fa fa-bars"></i></span>
+					<span class="more" id="mt_schoolrule" style="float:right; padding-top: 10px; display: none;"><i class="fa fa-bars"></i></span>
+					<span class="more" id="mt_schoolbrief" style="float:right; padding-top: 10px; display: none;"><i class="fa fa-bars"></i></span>
+				</ul>
+				<div id="myNoticeTabContent" class="tab-content">
+					<div class="tab-pane fade in active content" id="desk_notice">
+					</div>
+					<div class="tab-pane fade content" id="desk_rule">
+					</div>
+					<div class="tab-pane fade content" id="desk_brief">
+					</div>
+				</div>
+			</div>
+		</div>
+		<div class="col-xs-6">
+			<div class="div_wapper main-card" id="div_docdownload">
+				<div class="div_header">
+					<span class="span_title span_title_border" id="tab_document">文档下载</span>
+					<span class="more" id="mt_docdownload"><i class="fa fa-bars"></i></span>
+				</div>
+				<div class="content" id="desk_docdownload">
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="row container">
+		<div class="col-xs-10" style="padding-right: 0px;" id="div_jxap">
+			<div class="div_wapper main-card" id="div_lessonschedule">
+				<div class="div_header" style="margin-top: 5px;">
+  						<span class="span_title">教学安排<small id="desk_lessonschedule_jxz" style="display: none;"></small>
+  						<select id="xnxq" name="xnxq" style="width: 168px; font-size: 12px;" onchange="showMyxnxqkb();"></select>
+  						<img src="/frame/images/left-arrow-circle-blue.png" id="prejxz" title="上一周"
+							 style="width: 20px;height: 20px;margin-bottom: 4px;" />
+  						<select id="jxz" name="jxz" style="width: 45px; font-size: 12px;" onchange="showMyjxzkb();">
+  							<option value="1">1</option>
+  							<option value="2">2</option>
+  							<option value="3">3</option>
+  							<option value="4">4</option>
+  							<option value="5">5</option>
+  							<option value="6">6</option>
+  							<option value="7">7</option>
+  							<option value="8">8</option>
+  							<option value="9">9</option>
+  							<option value="10">10</option>
+  							<option value="11">11</option>
+  							<option value="12">12</option>
+  							<option value="13">13</option>
+  							<option value="14">14</option>
+  							<option value="15">15</option>
+  							<option value="16">16</option>
+  							<option value="17">17</option>
+  							<option value="18">18</option>
+  							<option value="19">19</option>
+  							<option value="20">20</option>
+  							<option value="21">21</option>
+  							<option value="22">22</option>
+  							<option value="23">23</option>
+  							<option value="24">24</option>
+  							<option value="25">25</option>
+  							<option value="26">26</option>
+  							<option value="27">27</option>
+  							<option value="28">28</option>
+  							<option value="29">29</option>
+  							<option value="30">30</option>
+  						</select>
+  						<img src="/frame/images/right-arrow-circle-blue.png" id="nextjxz" title="下一周"
+							 style="width: 20px;height: 20px;margin-bottom: 4px;" />
+  						</span>
+					<span class="more">
+                        <span id="byterm" style="cursor: pointer; padding-bottom: 8px;">学期课表</span>&ensp;&ensp;
+                        <span id="byweek" style="cursor: pointer; padding-bottom: 8px;">周课表</span>
+                        <i id="mt_lessonschedule" class="fa fa-bars"></i>
+                    </span>
+				</div>
+				<div class="content" id="desk_lessonschedule">
+				</div>
+			</div>
+		</div>
+
+		<div class="col-xs-2" style="padding-left: 0px;" id="div_zsxy">
+
+			<div class="col-xs-12">
+				<div class="div_wapper main-card" id="div_xiqueer">
+					<div class="div_header" style="display: flex; justify-content: center; align-items: center;">
+						<span class="span_title" style="padding-left: 0px;">掌上校园</span>
+						<span class="more" id="mt_xiqueer" style="display: none">
+	  							<a href='http://www.xiqueer.com/' target="_blank"><img src="./img/xiqeer-title.png"></img>&ensp;&ensp;</a>
+  						</span>
+					</div>
+					<div id="desk_xiqueer" class="content" style="text-align:center;">
+						<div style="padding-top: 0px;padding-bottom: 0px;">扫码下载<a style="color:blue;font-size:12px;" href='http://www.xiqueer.com/' target="_blank">喜鹊儿</a>APP</div>
+						<table width="100%" border="0" align="center">
+							<tr>
+								<td style="text-align:center;border: 0px;width:33%;padding-top: 10px;" >
+									<img style="height:110px;width:110px;"  src="./img/android.png">
+									<br>Android
+								</td>
+							</tr>
+							<tr>
+								<td style="text-align:center;border: 0px;width:34%;padding-top: 10px;">
+									<img style="height:110px;width:110px;"  src="./img/IOS.png">
+									<br>iOS
+								</td>
+							</tr>
+							<tr>
+								<td style="text-align:center;border: 0px;width:33%;padding-top: 10px;">
+									<img style="height:110px;width:110px;"  src="./img/harmony.png">
+									<br>HarmonyOS
+								</td>
+							</tr>
+						</table>
+					</div>
+				</div>
+			</div>
+
+		</div>
+
+	</div>
+
+</div>
+
+</div>
+
+<script type="text/javascript" src="../../custom/js/SetRootPath.jsp"></script>
+<script type="text/javascript" src="../../custom/js/jquery.js?v=20251111"></script>
+<script type="text/javascript" src="../../custom/bootstrap/js/bootstrap.min.js"></script>
+<script type="text/javascript" src="../../custom/js/jkingo.noprint.js"></script>
+<script type="text/javascript" src="../../custom/js/jwutil.js"></script>
+
+<script type="text/javascript">
+
+	var dqxn = "2026";
+	var dqxq = "0";
+	var dqjxz = "8";
+	var usertype = "STU";
+	var kfflag="0";
+	var tphz=".svg";
+
+	// 新疆大学 缺省显示学期课表；否则显示周课表
+	var schoolcode = G_SCHOOL_CODE;
+	var kbmethod = "byweek";   // 周课表
+	if (schoolcode == "10755"){
+		kbmethod = "byterm";  // 学期课表
+	} else {
+		kbmethod = "byweek";  // 周课表
+	}
+	if(schoolcode=="14266" || schoolcode=="13973" || schoolcode=="13508" || schoolcode=="14840" || schoolcode=="14586" || schoolcode=="12357" || schoolcode=="10462"){//广州华商职业学院、厦门城市职业学院、郑州经贸学院、安徽公安学院、唐山幼儿师范高等专科学校、云南交通职业技术学院、郑州轻工业大学
+		//jQuery("#div_docdownload").css("height","450px");
+		//jQuery("#div_xiqueer").css("display","none");
+        document.getElementById("div_jxap").className="col-xs-12";
+        jQuery("#div_zsxy").css("display","none");
+	}
+	changeKbmethod(kbmethod);
+
+	function changeKbmethod(kbmethod){
+		if (kbmethod == "byterm"){
+			kbmethod = "byterm";  // 学期课表
+			// jQuery("#byweek").css("color","#666666");
+			// jQuery("#byterm").css("color","#358AE2");
+            jQuery("#byweek").removeAttr("class");
+            jQuery("#byweek").css({"font-weight":"normal"});
+            jQuery("#byterm").attr("class","span-text span-text-border");
+            jQuery("#byterm").css({"font-weight":"bold"});
+			jQuery("#prejxz,#jxz,#nextjxz").css("display","none");  // 隐藏周次选择
+		} else {
+			kbmethod = "byweek";  // 周课表
+			// jQuery("#byweek").css("color","#358AE2");
+			// jQuery("#byterm").css("color","#666666");
+            jQuery("#byweek").attr("class","span-text span-text-border");
+            jQuery("#byweek").css({"font-weight":"bold"});
+            jQuery("#byterm").removeAttr("class");
+            jQuery("#byterm").css({"font-weight":"normal"});
+			jQuery("#prejxz,#jxz,#nextjxz").css("display","");
+		}
+	}
+
+	function changeHistoryFocus(flag){
+		if (flag == 1) {
+			jQuery("#mt_recentlyusemenu").hide();
+			jQuery("#mt_myservice").hide();
+		}
+		else {
+			jQuery("#mt_recentlyusemenu").hide();
+			jQuery("#mt_myservice").show();
+		}
+	}
+
+	/** 历史使用 左移和右移 **/
+	function moveleft4His(){
+		var scrleft = jQuery("#desk_history_content").scrollLeft();
+		if(scrleft>0) {
+			jQuery("#desk_history_content").animate({scrollLeft:(scrleft-93)}, 500, function(){
+				updateHistoryButtons();
+			});
+		}
+	}
+
+	function moveright4His(){
+		var licount = jQuery("#desk_history_content ul").children("li").length;//.size(); //li个数
+		var perwidth = 93; // 每个li的宽度(85px) + 左右margin(8px)
+		var liwidths = licount * perwidth; //所有li的总宽度
+		var outerwidth=jQuery("#desk_history_content").width();
+		var targetScrol = liwidths - outerwidth;//li总宽度减去外层div的宽度。即得到滚动条需要滚动的长度
+		var scrleft = jQuery("#desk_history_content").scrollLeft();//目前滚动条的滚动长度
+		if(!isNaN(targetScrol) && (scrleft < targetScrol)){
+			jQuery("#desk_history_content").animate({"scrollLeft":scrleft+perwidth}, 500, function(){//若 目前的滚动条的长度小于 最终需要滚动的长度，则向左拉动滚动条，拉动的距离为 一个li的宽度和它的左外空的距离。
+				updateHistoryButtons();
+			});
+		}
+	}
+
+	/** 更新关注服务按钮状态 **/
+	function updateFocusButtons(){
+		var scrleft = jQuery("#desk_recomend_content").scrollLeft();
+		var licount = jQuery("#desk_recomend_content ul").children("li").length;//.size();
+		var perwidth = 93; // 每个li的宽度(85px) + 左右margin(8px)
+		var liwidths = licount * perwidth;
+		var outerwidth = jQuery("#desk_recomend_content").width();
+		var targetScrol = liwidths - outerwidth;
+
+		// 更新左箭头状态
+		if(scrleft <= 0){
+			jQuery("#desk_recomend .leftmove").addClass("disabled");
+		} else {
+			jQuery("#desk_recomend .leftmove").removeClass("disabled");
+		}
+
+		// 更新右箭头状态
+		if(isNaN(targetScrol) || scrleft >= targetScrol){
+			jQuery("#desk_recomend .rightmove").addClass("disabled");
+		} else {
+			jQuery("#desk_recomend .rightmove").removeClass("disabled");
+		}
+	}
+
+	/** 关注服务 左移和右移 **/
+	function moveleft4Focus(){
+		var scrleft = jQuery("#desk_recomend_content").scrollLeft();
+		if(scrleft>0) {
+			jQuery("#desk_recomend_content").animate({scrollLeft:(scrleft-93)}, 500, function(){
+				updateFocusButtons();
+			});
+		}
+	}
+
+	function moveright4Focus(){
+		var licount = jQuery("#desk_recomend_content ul").children("li").length;//.size(); //li个数
+		var perwidth = 93; // 每个li的宽度(85px) + 左右margin(8px)
+		var liwidths = licount * perwidth; //所有li的总宽度
+		var outerwidth=jQuery("#desk_recomend_content").width();
+		var targetScrol = liwidths - outerwidth;//li总宽度减去外层div的宽度。即得到滚动条需要滚动的长度
+		var scrleft = jQuery("#desk_recomend_content").scrollLeft();//目前滚动条的滚动长度
+		if(!isNaN(targetScrol) && (scrleft < targetScrol)){
+			jQuery("#desk_recomend_content").animate({"scrollLeft":scrleft+perwidth}, 500, function(){ //若 目前的滚动条的长度小于 最终需要滚动的长度，则向左拉动滚动条，拉动的距离为 一个li的宽度和它的左外空的距离。
+				updateFocusButtons();
+			});
+		}
+	}
+    function changeNoticeDocument(flag){
+        if (flag == 1) {
+            jQuery("#mt_schoolnotice").show();
+            jQuery("#mt_schoolrule").hide();
+			jQuery("#mt_schoolbrief").hide();
+        }
+		else if (flag == 4) {
+			jQuery("#mt_schoolnotice").hide();
+			jQuery("#mt_schoolrule").hide();
+			jQuery("#mt_schoolbrief").show();
+		}
+        else{
+            jQuery("#mt_schoolnotice").hide();
+            jQuery("#mt_schoolrule").show();
+			jQuery("#mt_schoolbrief").hide();
+        }
+    }
+</script>
+
+<script type="text/javascript" src="js/homepage.plus.js?v=93135179265199015980758"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+# 标题信号的消融实验用覆盖文件。
+#
+# 用法：
+#   docker compose -f docker-compose.yml -f tools/docker-compose.ab.yml up -d backend
+#   python tools/eval_retrieval.py --gold tools/_gold_v5.jsonl --trace --tag ab_xxx
+#   docker compose -f docker-compose.yml up -d backend     # 记得用这个还原，跑完别把实验配置留着
+#
+# 只覆盖 backend 的环境变量。compose 对 environment 是按 key 合并的，
+# 所以这里重写的 SPRING_APPLICATION_JSON 会整体替换掉 docker-compose.yml 里的那一份，
+# 也就是说下面必须写全，不能只写要改的几个开关。
+services:
+  backend:
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_APPLICATION_JSON: |
+        {
+          "spring": {
+            "datasource": {
+              "url": "jdbc:postgresql://postgres:5432/student_rag",
+              "username": "postgres",
+              "password": "postgres"
+            },
+            "ai": {
+              "ollama": { "base-url": "http://host.docker.internal:11434" }
+            }
+          },
+          "rag": {
+            "bootstrap": { "enabled": false },
+            "hybrid": {
+              "rerank": { "model-url": "http://rerank:8010/rerank" },
+              "title": { "quota": 12 }
+            },
+            "ocr": { "url": "http://ocr:8011/ocr" }
+          }
+        }

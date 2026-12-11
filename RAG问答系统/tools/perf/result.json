@@ -1,0 +1,162 @@
+{
+  "meta": {
+    "levels": [
+      1,
+      2,
+      4,
+      8,
+      16,
+      32
+    ],
+    "durationMs": 45000,
+    "questions": 200,
+    "tokens": 30,
+    "baseUrl": "http://127.0.0.1:8080"
+  },
+  "results": [
+    {
+      "concurrency": 1,
+      "elapsedMs": 54282,
+      "requests": 2,
+      "ok": 2,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.04,
+      "okQps": 0.04,
+      "successRate": 100,
+      "total": {
+        "p50": 17422,
+        "p90": 36859,
+        "p95": 36859,
+        "p99": 36859,
+        "max": 36859
+      },
+      "ttft": {
+        "p50": 1651,
+        "p95": 1913
+      },
+      "refused": 0
+    },
+    {
+      "concurrency": 2,
+      "elapsedMs": 92638,
+      "requests": 8,
+      "ok": 8,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.09,
+      "okQps": 0.09,
+      "successRate": 100,
+      "total": {
+        "p50": 18441,
+        "p90": 48317,
+        "p95": 48317,
+        "p99": 48317,
+        "max": 48317
+      },
+      "ttft": {
+        "p50": 2162,
+        "p95": 3200
+      },
+      "refused": 0
+    },
+    {
+      "concurrency": 4,
+      "elapsedMs": 75032,
+      "requests": 14,
+      "ok": 14,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.19,
+      "okQps": 0.19,
+      "successRate": 100,
+      "total": {
+        "p50": 31,
+        "p90": 51254,
+        "p95": 54202,
+        "p99": 54202,
+        "max": 54202
+      },
+      "ttft": {
+        "p50": 30,
+        "p95": 5171
+      },
+      "refused": 0
+    },
+    {
+      "concurrency": 8,
+      "elapsedMs": 82864,
+      "requests": 29,
+      "ok": 29,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 0,
+      "qps": 0.35,
+      "okQps": 0.35,
+      "successRate": 100,
+      "total": {
+        "p50": 47,
+        "p90": 48871,
+        "p95": 53836,
+        "p99": 62465,
+        "max": 62465
+      },
+      "ttft": {
+        "p50": 41,
+        "p95": 5685
+      },
+      "refused": 0
+    },
+    {
+      "concurrency": 16,
+      "elapsedMs": 153680,
+      "requests": 36,
+      "ok": 33,
+      "rate429": 0,
+      "timeouts": 0,
+      "otherErr": 3,
+      "qps": 0.23,
+      "okQps": 0.21,
+      "successRate": 91.7,
+      "total": {
+        "p50": 190,
+        "p90": 118290,
+        "p95": 121333,
+        "p99": 146227,
+        "max": 146227
+      },
+      "ttft": {
+        "p50": 99,
+        "p95": 5534
+      },
+      "refused": 0
+    },
+    {
+      "concurrency": 32,
+      "elapsedMs": 180210,
+      "requests": 48,
+      "ok": 16,
+      "rate429": 0,
+      "timeouts": 32,
+      "otherErr": 0,
+      "qps": 0.27,
+      "okQps": 0.09,
+      "successRate": 33.3,
+      "total": {
+        "p50": 133,
+        "p90": 191,
+        "p95": 196,
+        "p99": 196,
+        "max": 196
+      },
+      "ttft": {
+        "p50": 132,
+        "p95": 196
+      },
+      "refused": 0
+    }
+  ]
+}
